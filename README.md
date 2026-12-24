@@ -6,7 +6,7 @@ Teljes értékű **WebXR röplabda játék**, amiben **a valóságban kell mozog
 
 **Meta Quest (vagy más VR headset) böngészőjében** nyisd meg:
 
-👉 https://raw.githack.com/gaalp03/claude-kitalacioja-/claude/trusting-mayer-y8z658/index.html
+👉 https://raw.githack.com/gaalp03/vr-volleyball/claude/trusting-mayer-y8z658/index.html
 
 Az első alkalommal a githack egy „One more step” oldalt mutat – nyomd meg az **Open the page** gombot. Majd: **VR indítása**. (HTTPS kell a VR-hoz – ez a link HTTPS.)
 
@@ -53,7 +53,9 @@ WASD mozgás, egér nézés, **Szóköz / jobb klikk** = alás, **F** = feladás
 
 ## Valós mozgás és biztonság
 
-- A térfeled mérete a **szobádhoz igazodik**: *Automatikus* (a headset játéktér-határából), vagy Kicsi 2,5×2,5 m, Közepes 3,5×3 m, Nagy 4,5×4 m, Valódi 9×9 m.
+- **Pálya: Kicsi vagy Teljes** – választható a kezdőoldalon, a főmenüben és a Beállításokban.
+  - **Kicsi:** a térfeled a **szobádhoz igazodik**: *Automatikus* (a headset játéktér-határából), vagy 2,5×2,5 m, 3,5×3 m, 4,5×4 m (Beállítások → Pályaméret).
+  - **Teljes:** szabványos 16×8 m-es strandpálya (térfelenként 8×8 m). Itt a joystick mozgás automatikusan bekapcsol, mert szobában nem lehet 8 métert gyalogolni – de továbbra is a valódi mozgásoddal ütsz.
 - A szobád közepe = a térfeled közepe. Indításkor állj a játéktered közepére, nézz előre (a háló felé). Bármikor újra igazíthatod: *Középre állás*.
 - A joystick mozgás alapból **KI** – a lábaddal mozogsz. (Beállításokban bekapcsolható.)
 - **Tisztítsd meg a játékteret**, a játékban valóban lépni, guggolni és nyújtózkodni kell.

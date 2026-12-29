@@ -20,9 +20,12 @@ export function targetSequence(seed, count) {
   return course;
 }
 
-export function dailyRecord(day = utcDay()) {
-  let last;
-  try { last = JSON.parse(localStorage.getItem(DAILY_KEY)); } catch { /* private browsing */ }
+function readDaily() {
+  try { return JSON.parse(localStorage.getItem(DAILY_KEY)); }
+  catch { return null; }
+}
+
+export function dailyRecord(day = utcDay(), last = readDaily()) {
   const today = last?.day === day;
   const consecutive = today || last?.day === day - 1;
   return {
@@ -34,11 +37,11 @@ export function dailyRecord(day = utcDay()) {
 }
 
 export function finishDaily(day, score) {
-  const prior = dailyRecord(day);
+  const last = readDaily();
+  const prior = dailyRecord(day, last);
   const record = { day, best: Math.max(score, prior.best), streak: prior.streak + (prior.completed ? 0 : 1) };
   try {
-    const last = JSON.parse(localStorage.getItem(DAILY_KEY) || 'null');
-    if (last?.day > day) return { ...record, saved: false };
+    if (Number.isSafeInteger(last?.day) && last.day > day) return { ...record, saved: false };
     localStorage.setItem(DAILY_KEY, JSON.stringify(record));
     return { ...record, saved: true };
   } catch { return { ...record, saved: false }; }

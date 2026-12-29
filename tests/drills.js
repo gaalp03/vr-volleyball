@@ -27,6 +27,7 @@
   check(g.party.player === 1 && g.train.count === 5, 'Party restart');
   g.pause();
   select('Main Menu');
+  localStorage.setItem('beach-cup-daily-v1', '{malformed');
   select('Daily Targets');
   select('Start Daily');
   const daily = turn(Array(10).fill(50));

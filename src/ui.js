@@ -48,7 +48,37 @@ function ballIcon(g, x, y, r) {
   g.restore();
 }
 
-/** Menü panel gombokkal – neon keretes üveg. */
+const DISPLAY = 'Barlow, Impact, sans-serif';
+
+// All main actions have a 24-unit line icon. Draw on the existing menu texture
+// so neither the number of draw calls nor the raycast geometry changes.
+const icons = {
+  'Beach Tour': 'M6 3H18V9A6 6 0 0 1 6 9Z M6 5H2Q2 12 7 12 M18 5H22Q22 12 17 12 M12 15V20 M7 21H17',
+  'Quick Match': 'M14 2L4 14H11L10 22L20 9H13Z',
+  'Daily Targets': 'M21 12A9 9 0 1 1 12 3 M17 12A5 5 0 1 1 12 7 M12 12L21 3 M16 8V4L19 1V5H23L20 8Z',
+  'Serve Party': 'M11 8A4 4 0 1 1 3 8A4 4 0 1 1 11 8 M1 20V18Q7 11 13 18V20 M15 5A4 4 0 1 1 15 13 M17 16Q22 16 22 20',
+  Practice: 'M6 15L10 3H14L18 15 M8 10H16 M4 16H20L22 21H2Z',
+  Court: 'M2 5H22V19H2Z M12 5V19 M7 5V19 M17 5V19',
+  'Ball Locker': 'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M12 12Q8 7 14 2 M12 12Q18 10 20 18 M12 12Q10 19 3 16 M6 20Q13 19 15 12 M22 10Q18 6 11 8 M7 4Q3 8 8 16',
+  Settings: 'M2 6H5M10 6H22 M2 17H14M19 17H22 M10 6A2.5 2.5 0 1 1 5 6A2.5 2.5 0 1 1 10 6 M19 17A2.5 2.5 0 1 1 14 17A2.5 2.5 0 1 1 19 17',
+  'How to Play': 'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12 M9 9C9 4 17 5 15 10Q12 12 12 14 M12 17V17.1',
+  Recenter: 'M20 12A8 8 0 1 1 4 12A8 8 0 1 1 20 12 M12 1V7 M12 17V23 M1 12H7 M17 12H23',
+};
+const paths = new Map(Object.entries(icons).map(([id, path]) => [id, new Path2D(path)]));
+
+function drawIcon(g, name, x, y, color) {
+  const path = paths.get(name);
+  if (!path) return;
+  g.save();
+  g.translate(x - 24, y - 24);
+  g.scale(2, 2);
+  g.strokeStyle = color;
+  g.lineCap = g.lineJoin = 'round';
+  g.lineWidth = 1.8;
+  g.stroke(path);
+  g.restore();
+}
+
 export class MenuPanel {
   constructor() {
     const p = makeCanvasPlane(1024, 1280, 1.05, { depthTest: false, renderOrder: 50, gain: 1.2 });
@@ -59,6 +89,8 @@ export class MenuPanel {
     this.mesh.visible = false;
     this.rowH = 104;
     this.top = 250;
+    // The local typeface may still be loading when the first texture is drawn.
+    document.fonts.ready.then(() => { if (this.page) this.draw(); });
   }
 
   show(page) {
@@ -149,63 +181,33 @@ export class MenuPanel {
     const used = this.top + n * this.rowH + footH;
     g.clearRect(0, 0, W, Hc);
 
-    // háttér üveg + külső fény
     g.save();
-    g.shadowColor = 'rgba(70, 190, 255, 0.55)';
-    g.shadowBlur = 30;
-    const bg = g.createLinearGradient(0, 0, 0, used);
-    bg.addColorStop(0, 'rgba(9, 18, 54, 0.98)');
-    bg.addColorStop(1, 'rgba(6, 9, 36, 0.98)');
+    const bg = g.createLinearGradient(0, 0, W * 0.6, used);
+    bg.addColorStop(0, '#162955');
+    bg.addColorStop(0.35, '#0a1537');
+    bg.addColorStop(1, '#060a24');
     g.fillStyle = bg;
-    roundRect(g, 20, 20, W - 40, used - 12, 52);
+    roundRect(g, 20, 20, W - 40, used - 12, 42);
     g.fill();
-    g.restore();
-    g.save();
-    roundRect(g, 20, 20, W - 40, used - 12, 52);
-    g.clip();
-    const sh = g.createLinearGradient(0, 0, W * 0.7, used * 0.55);
-    sh.addColorStop(0, 'rgba(255,255,255,0.11)');
-    sh.addColorStop(0.42, 'rgba(255,255,255,0.025)');
-    sh.addColorStop(0.43, 'rgba(255,255,255,0)');
-    g.fillStyle = sh;
-    g.fillRect(0, 0, W, used);
-    g.strokeStyle = 'rgba(120, 200, 255, 0.045)';
-    g.lineWidth = 2;
-    for (let y = 44; y < used; y += 22) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
-    g.restore();
-    const bd = g.createLinearGradient(0, 0, W, used);
-    bd.addColorStop(0, '#3ee8ff');
-    bd.addColorStop(0.5, '#b46bff');
-    bd.addColorStop(1, '#ffa040');
-    g.save();
-    g.lineWidth = 5;
-    g.strokeStyle = bd;
-    g.shadowColor = 'rgba(140, 170, 255, 0.95)';
-    g.shadowBlur = 16;
-    roundRect(g, 20, 20, W - 40, used - 12, 52);
+    g.lineWidth = 3;
+    g.strokeStyle = '#6680aa';
     g.stroke();
+    g.clip();
+    // Echo the slanted gold stripes on the launch screen.
+    g.transform(1, 0, -0.37, 1, 0, 0);
+    for (let i = 0; i < 3; i++) {
+      g.fillStyle = ['#ffcc39', '#ffed91', '#fff6db'][i];
+      g.fillRect(88 + i * 27, 20, 17, 100);
+      g.fillStyle = '#ffffff0b';
+      g.fillRect(910 + i * 64, 20, 43, 216);
+    }
     g.restore();
 
-    // cím
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.save();
-    g.font = `900 84px ${FONT}`;
-    const tg = g.createLinearGradient(0, 55, 0, 130);
-    tg.addColorStop(0, '#fff4c8');
-    tg.addColorStop(1, '#ffae35');
-    g.shadowColor = 'rgba(255, 160, 50, 0.95)';
-    g.shadowBlur = 26;
-    g.fillStyle = tg;
-    g.fillText(page.title, W / 2, 96, W - 100);
-    g.restore();
-    const tw = Math.min(W * 0.7, g.measureText(page.title).width * 1.0 + 160);
-    const lg = g.createLinearGradient(W / 2 - tw / 2, 0, W / 2 + tw / 2, 0);
-    lg.addColorStop(0, 'rgba(62,232,255,0)');
-    lg.addColorStop(0.5, 'rgba(62,232,255,0.95)');
-    lg.addColorStop(1, 'rgba(62,232,255,0)');
-    g.fillStyle = lg;
-    g.fillRect(W / 2 - tw / 2, 146, tw, 3);
+    g.font = `92px ${DISPLAY}`;
+    g.fillStyle = '#fff';
+    g.fillText(page.title.toUpperCase(), W / 2, 97, W - 292);
     if (subLines.length) {
       g.fillStyle = '#cfe6ff';
       g.font = `500 36px ${FONT}`;
@@ -219,48 +221,40 @@ export class MenuPanel {
       const bh = this.rowH - 16, x0 = 64, bw = W - 128;
       const hov = i === this.hover && !it.disabled;
       g.save();
-      let txt = '#eef7ff';
-      if (it.disabled) {
-        g.fillStyle = 'rgba(255,255,255,0.035)';
-        roundRect(g, x0, y, bw, bh, 18);
-        g.fill();
-        txt = '#9fb4d0';
-      } else if (hov) {
-        const hg = g.createLinearGradient(x0, y, x0 + bw, y + bh);
-        hg.addColorStop(0, '#ffffff');
-        hg.addColorStop(1, '#65e6ff');
-        g.shadowColor = 'rgba(255, 160, 60, 0.95)';
-        g.shadowBlur = 28;
-        g.fillStyle = hg;
-        roundRect(g, x0, y, bw, bh, 18);
-        g.fill();
-        txt = '#1c0f2e';
-      } else if (it.primary) {
-        const pg = g.createLinearGradient(x0, y, x0 + bw, y + bh);
-        pg.addColorStop(0, '#ffdd56');
-        pg.addColorStop(1, '#ffb825');
-        g.shadowColor = 'rgba(70, 150, 255, 0.8)';
-        g.shadowBlur = 16;
-        g.fillStyle = pg;
-        roundRect(g, x0, y, bw, bh, 18);
-        g.fill();
-        txt = '#080e33';
-      } else {
-        g.fillStyle = 'rgba(255,255,255,0.075)';
-        roundRect(g, x0, y, bw, bh, 18);
-        g.fill();
-        const sg = g.createLinearGradient(x0, 0, x0 + bw, 0);
-        sg.addColorStop(0, 'rgba(62,232,255,0.75)');
-        sg.addColorStop(1, 'rgba(180,107,255,0.75)');
-        g.lineWidth = 2.5;
-        g.strokeStyle = sg;
+      const active = it.primary || hov;
+      const txt = it.disabled ? '#a7bddc' : active ? '#080e2a' : '#f3f7ff';
+      g.fillStyle = it.disabled ? '#12203d' : hov ? '#e5f7ff' : it.primary ? '#ffcc36' : '#1c2c50';
+      roundRect(g, x0, y, bw, bh, 16);
+      g.fill();
+      if (!active && !it.disabled) {
+        g.strokeStyle = '#486188';
+        g.lineWidth = 2;
         g.stroke();
       }
       g.restore();
       g.fillStyle = txt;
       const cy = y + bh / 2 + 2;
       g.font = `700 ${Math.round(44 * Math.max(0.82, k))}px ${FONT}`;
-      if (it.event || it.colors) {
+      const home = page.id === 'main';
+      if (home) drawIcon(g, it.label, x0 + 60, cy - 2, active ? txt : '#ffcf46');
+      if (home && it.value === undefined) {
+        g.textAlign = 'left';
+        g.fillText(it.label, x0 + 117, cy);
+        if (it.note) {
+          g.textAlign = 'right';
+          g.fillStyle = active ? txt : '#c0d2f3';
+          g.font = `600 32px ${FONT}`;
+          g.fillText(it.note, x0 + bw - 38, cy, 340);
+        } else {
+          g.beginPath();
+          g.moveTo(x0 + bw - 58, cy - 15);
+          g.lineTo(x0 + bw - 44, cy - 2);
+          g.lineTo(x0 + bw - 58, cy + 11);
+          g.strokeStyle = active ? txt : '#bfceec';
+          g.lineWidth = 5;
+          g.stroke();
+        }
+      } else if (it.event || it.colors) {
         this.drawTourRow(it, x0, cy, bw, txt);
       } else if (it.earned !== undefined) {
         g.textAlign = 'left';
@@ -268,12 +262,12 @@ export class MenuPanel {
         g.fillText((it.earned ? '★   ' : '☆   ') + it.label, x0 + 40, cy, bw - 80);
       } else if (it.value !== undefined) {
         g.textAlign = 'left';
-        g.fillText(it.label, x0 + 40, cy);
+        g.fillText(it.label, x0 + (home ? 117 : 40), cy);
         g.textAlign = 'right';
         g.font = `600 ${Math.round(38 * Math.max(0.85, k))}px ${FONT}`;
         const vx = x0 + bw - 74;
-        g.fillText(it.value, vx, cy);
-        const vw = g.measureText(it.value).width;
+        const vw = Math.min(g.measureText(it.value).width, home ? 490 : 395);
+        g.fillText(it.value, vx, cy, vw);
         // nyíl chipek
         g.fillStyle = hov ? 'rgba(28,15,46,0.85)' : 'rgba(62,232,255,0.9)';
         const tri = (x, dir) => {
@@ -424,7 +418,7 @@ export class Scoreboard {
       g.shadowColor = color;
       g.shadowBlur = blur;
       g.fillStyle = color;
-      g.fillText(txt, x, y);
+      g.fillText(txt, x, y, W - 80);
       g.restore();
     };
     if (state.kind === 'match') {
@@ -436,20 +430,20 @@ export class Scoreboard {
         g.fillStyle = grd;
         roundRect(g, x - 200, 20, 400, 290, 30);
         g.fill();
-        glowText(label, x, 62, `800 48px ${FONT}`, col, 12);
+        glowText(label, x, 62, `60px ${DISPLAY}`, col, 4);
       };
       team(222, 'YOU', '#5fe0ff', 'rgba(20,110,200,0.55)');
       team(802, state.opponent, '#ff7a5c', 'rgba(200,50,30,0.55)');
-      glowText(String(state.p), 222, 196, `900 180px ${FONT}`, '#ffffff', 22);
-      glowText(String(state.a), 802, 196, `900 180px ${FONT}`, '#ffffff', 22);
+      glowText(String(state.p), 222, 196, `188px ${DISPLAY}`, '#ffffff', 6);
+      glowText(String(state.a), 802, 196, `188px ${DISPLAY}`, '#ffffff', 6);
       glowText('SETS', 512, 70, `800 40px ${FONT}`, '#ffd25a', 10);
       glowText(`${state.ps} : ${state.as}`, 512, 135, `900 76px ${FONT}`, '#ffd25a', 16);
       glowText(`${state.target} pts`, 512, 205, `600 34px ${FONT}`, '#cfe6ff', 6);
       // adogató jelző
       ballIcon(g, state.server === 'player' ? 222 + 155 : 802 - 155, 196, 22);
     } else {
-      glowText(state.title, 512, 66, `800 58px ${FONT}`, '#ffd25a', 14);
-      glowText(state.big, 512, 172, `900 104px ${FONT}`, '#ffffff', 20);
+      glowText(state.title, 512, 66, `64px ${DISPLAY}`, '#ffd25a', 5);
+      glowText(state.big, 512, 172, `108px ${DISPLAY}`, '#ffffff', 6);
       glowText(state.small || '', 512, 250, `600 38px ${FONT}`, '#9fe8ff', 8);
       ballIcon(g, 80, 66, 26);
       ballIcon(g, W - 80, 66, 26);
@@ -465,7 +459,7 @@ export class Scoreboard {
       const lines = state.hint.split('\n');
       lines.forEach((ln, i) => glowText(ln, 512, 330 + i * 40 - (lines.length - 1) * 20, `700 36px ${FONT}`, '#9dffc0', 8));
     } else {
-      glowText('★ BEACH CUP ★', 512, 330, `800 34px ${FONT}`, '#ff9fd0', 8);
+      glowText('BEACH CUP', 512, 334, `54px ${DISPLAY}`, '#ffd243', 5);
     }
     this.tex.needsUpdate = true;
   }
@@ -499,16 +493,16 @@ export class Toast {
     g.lineWidth = 5;
     g.strokeStyle = color;
     g.shadowColor = color;
-    g.shadowBlur = 22;
+    g.shadowBlur = 6;
     g.stroke();
     g.restore();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     const y = sub ? 104 : 128;
-    g.font = `900 ${sub ? 92 : 112}px ${FONT}`;
+    g.font = `${sub ? 90 : 112}px ${DISPLAY}`;
     g.save();
     g.shadowColor = color;
-    g.shadowBlur = 30;
+    g.shadowBlur = 8;
     g.fillStyle = color;
     g.fillText(text, 512, y, 890);
     g.restore();

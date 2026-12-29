@@ -1,5 +1,6 @@
 // Játéklogika: menük, meccs szabályok, edzés, dekázás, fizika futtatás, ütközés a kezekkel
 import * as THREE from 'three';
+import { RallyTape, RallyReview } from './replay.js';
 import { Coach } from './coach.js';
 import { ServeParty, targetSequence, utcDay, dailyRecord, finishDaily, drillState } from './drills.js';
 import { Tour, TOUR, KITS, matchStats, starCount } from './tour.js';
@@ -29,6 +30,7 @@ export class Game {
     Object.assign(this, ctx);
     this.settings = loadSettings();
     this.best = loadBest();
+    this.tape = new RallyTape();
     this.coach = new Coach(this);
     this.tour = new Tour();
     this.stage = null;
@@ -238,6 +240,7 @@ export class Game {
 
   openPage(page, push = false) {
     if (push && this.menu.page) this.menuStack.push(this.menu.page.id);
+    if (this.review) this.review.mesh.visible = page.id === 'review';
     this.menu.show(page);
     this.scoreboard.mesh.visible = false;
     this.toast.mesh.visible = false;
@@ -523,6 +526,40 @@ export class Game {
     });
   }
 
+  reviewOption() {
+    if (this.mode !== 'match' || !this.tape.last) return [];
+    return [{ label: 'Rally Review', action: () => {
+      const previous = this.menu.page;
+      this.review ||= new RallyReview(this.menu);
+      this.openReview(previous, 'last');
+    } }];
+  }
+
+  openReview(previous, key) {
+    const r = this.review;
+    const clip = this.tape[key];
+    r.begin(clip, this.settings.reduced);
+    const refresh = () => this.openPage({
+      id: 'review', title: 'Rally Review',
+      subtitle: `${key === 'last' ? 'Last point' : 'Most touches'}   •   ${clip.score}   •   ${clip.title}`,
+      items: [
+        { label: r.playing ? 'Pause Replay' : 'Play Replay', primary: true,
+          action: () => { r.playing = !r.playing; refresh(); } },
+        { label: 'Speed', value: `${r.speed}×`, action: d => {
+          r.speed = cycle([0.25, 0.5, 1], r.speed, d);
+          refresh();
+        } },
+        ...(this.tape.last !== this.tape.longest ? [{
+          label: key === 'last' ? 'Most Touches' : 'Last Point',
+          action: () => this.openReview(previous, key === 'last' ? 'longest' : 'last'),
+        }] : []),
+        { label: 'Back', action: () => this.openPage(previous) },
+      ],
+      footer: 'Blue • Your shot     Red • Opponent     Gold • Ball',
+    });
+    refresh();
+  }
+
   showPause() {
     this.openPage({
       id: 'pause',
@@ -531,6 +568,7 @@ export class Game {
       items: [
         { label: 'Resume', primary: true, action: () => this.resume() },
         ...(this.xr ? [{ label: 'Recenter', action: () => { this.recenter(true); this.resume(); } }] : []),
+        ...this.reviewOption(),
         { label: 'Restart', action: () => this.restartMode() },
         { label: 'Settings', action: () => this.showSettings() },
         { label: 'Main Menu', action: () => this.showMain() },
@@ -539,7 +577,8 @@ export class Game {
   }
 
   togglePause() {
-    if (this.phase === 'paused') this.resume();
+    if (this.phase === 'paused' && this.menu.page?.id === 'review') this.showPause();
+    else if (this.phase === 'paused') this.resume();
     else if (this.isPlaying()) this.pause();
   }
 
@@ -568,6 +607,7 @@ export class Game {
   // ---------------------------------------------------------------- módok indítása
   beginMode(mode) {
     this.mode = mode;
+    this.tape.reset();
     this.applyCourt();
     this.touchCooldown = this.contactIgnore = this.ignoreTimer = this.stuckTime = 0;
     this.matchOver = null;
@@ -622,6 +662,7 @@ export class Game {
     }
     if (this.rival) items.push({ label: 'Beach Tour', action: () => this.showTour() });
     items.push({ label: 'Play Again', action: () => this.restartMode() },
+      ...this.reviewOption(),
       { label: 'Main Menu', action: () => this.showMain() });
     items[0].primary = true;
     this.openPage({
@@ -686,6 +727,7 @@ export class Game {
 
   // ---------------------------------------------------------------- adogatás
   setupServe() {
+    this.tape.start();
     this.rallyHits = 0;
     this.servedThisRally = this.server;
     this.lastSpeed = 0;
@@ -1059,6 +1101,7 @@ export class Game {
     if (this.mode !== 'match') return;
     this.rallyHits++;
     this.stats.peak = Math.max(this.stats.peak, this.lastSpeed);
+    this.tape.sample(this, 0, true);
   }
 
   onPlayerTouch(info) {
@@ -1283,6 +1326,7 @@ export class Game {
     this.ai.goHome();
     this.ball.showMarker(null);
     this.score[winner]++;
+    this.tape.finish(this, title);
     this.server = winner;
     const good = winner === 'player';
     this.toast.show(title, sub, good ? '#7dffa2' : '#ff8a7a', 2.2);
@@ -1405,12 +1449,14 @@ export class Game {
     this.contactIgnore = (this.contactIgnore || 0) - dt;
     this.ignoreTimer = (this.ignoreTimer || 0) - dt;
     this.updateMenu(dt);
+    if (this.menu.visible) this.review?.update(dt);
 
     switch (this.phase) {
       case 'menu': this.updateMenuDemo(gdt); break;
       case 'serve': this.updateServe(gdt); break;
       case 'rally': {
         this.rallyTime += gdt;
+        if (this.mode === 'match') this.tape.sample(this, gdt);
         this.physicsStep(gdt, true);
         this.updateAIHit(gdt);
         this.retryAI(dt);
@@ -1488,6 +1534,7 @@ export class Game {
         this.servedThisRally = 'ai';
         this.touches.ai = 1;
         this.lastToucher = 'ai';
+        this.tape.sample(this, 0, true);
         this.rallyTime = 0;
         this.afterBallChange();
       }
@@ -1549,6 +1596,7 @@ export class Game {
       this.rallyHits++;
       this.lastToucher = 'ai';
       this.hadAiTouch = true;
+      this.tape.sample(this, 0, true);
       this.afterBallChange();
     } else {
       this.ai.plan = { miss: true };

@@ -142,6 +142,7 @@ export class MenuPanel {
     const subTop = 188 - (subLines.length - 1) * 21;
     this.top = Math.max(236, subLines.length ? subTop + subLines.length * 42 + 8 : 200);
     if (page.stats) this.top += 200;
+    if (page.id === 'review') this.top = 668;
     const footH = page.footer ? 74 : 34;
     this.rowH = Math.min(104, Math.floor((Hc - 30 - this.top - footH) / Math.max(1, n)));
     const k = this.rowH / 104;

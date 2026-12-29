@@ -41,3 +41,31 @@ for (const d of [1.8, 3, 8]) {
 }
 assert.ok(maxError < 0.025);
 console.log('Midpoint, spin and 36 net shots passed. Max marker error (m)', maxError);
+
+const { RallyTape } = await import('../src/replay.js');
+const tape = new RallyTape();
+const sample = {
+  ball: { pos: start.clone(), vel: v.clone() }, input: { head: start },
+  ai: { pos: start }, lastToucher: 'player', rallyHits: 8, score: { player: 1, ai: 0 },
+};
+for (let i = 0; i < 5400; i++) {
+  sample.ball.pos.x = i;
+  tape.sample(sample, 1 / 90);
+}
+tape.finish(sample, 'YOUR POINT!');
+assert.ok(tape.last.duration <= 24 && tape.last.duration >= 23.9);
+assert.equal(tape.last.frames.at(-1).x, 5399);
+const firstClip = tape.last;
+const firstPosition = firstClip.frames[0].x;
+tape.start();
+sample.rallyHits = 1;
+sample.ball.pos.x = 0;
+for (let i = 0; i < 1000; i++) tape.sample(sample, 1 / 30);
+tape.finish(sample, 'OUT!');
+assert.notEqual(tape.last, firstClip);
+assert.equal(tape.longest, firstClip);
+assert.equal(firstClip.frames[0].x, firstPosition);
+tape.reset();
+assert.equal(tape.last, null);
+assert.equal(tape.longest, null);
+console.log('Replay duration, buffer reuse and highlights passed');

@@ -72,7 +72,8 @@ export function updateHud(game) {
       'Space  Pass     F  Set     Click  Strike') :
     game.phase === 'point' ? (state.small || state.hint || 'Next point') : state.hint;
   text(hint, help || '');
-  if (game.time >= nextMap) {
+  radar.hidden = !game.settings.radar;
+  if (!radar.hidden && game.time >= nextMap) {
     nextMap = game.time + 1 / 30;
     map(game);
   }

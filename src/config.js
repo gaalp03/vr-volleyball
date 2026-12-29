@@ -105,6 +105,11 @@ const DEFAULTS = {
   marker: true,       // becsapódás jelző
   locomotion: false,  // joystick mozgás (alapból KI – mozogj a valóságban!)
   sound: true,
+  haptics: 1,
+  serveSide: 'Center',
+  reduced: false,
+  radar: true,
+  sensitivity: 1,
   quality: 'auto',
   time: 'sunset',
 };
@@ -126,7 +131,10 @@ export function loadSettings() {
     if (!SET_COUNTS.includes(s.sets)) s.sets = DEFAULTS.sets;
     if (!Object.hasOwn(QUALITY, s.quality)) s.quality = DEFAULTS.quality;
     if (!Object.hasOwn(TIMES, s.time)) s.time = DEFAULTS.time;
-    for (const key of ['sound', 'locomotion', 'marker']) {
+    if (![0, 0.4, 1].includes(s.haptics)) s.haptics = DEFAULTS.haptics;
+    if (![0.5, 0.75, 1, 1.25, 1.5].includes(s.sensitivity)) s.sensitivity = DEFAULTS.sensitivity;
+    if (!['Left', 'Center', 'Right'].includes(s.serveSide)) s.serveSide = DEFAULTS.serveSide;
+    for (const key of ['sound', 'locomotion', 'marker', 'reduced', 'radar']) {
       if (typeof s[key] !== 'boolean') s[key] = DEFAULTS[key];
     }
     return s;
@@ -140,8 +148,14 @@ export function saveSettings(s) {
 }
 
 export function loadBest() {
-  try { return { challenge: 0, training: 0, keepup: 0, wins: 0, ...JSON.parse(localStorage.getItem(BEST_KEY) || '{}') }; }
-  catch { return { challenge: 0, training: 0, keepup: 0, wins: 0 }; }
+  const best = { challenge: 0, training: 0, keepup: 0, wins: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem(BEST_KEY));
+    for (const key of Object.keys(best)) {
+      if (Number.isSafeInteger(saved?.[key]) && saved[key] >= 0) best[key] = saved[key];
+    }
+  } catch { /* Corrupted or unavailable storage. */ }
+  return best;
 }
 
 export function saveBest(b) {

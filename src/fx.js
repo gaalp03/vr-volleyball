@@ -135,6 +135,21 @@ export class FX {
     scene.add(this.craters);
   }
 
+  setReduced(reduced) {
+    if (this.reduced === reduced) return;
+    this.reduced = reduced;
+    if (!reduced) return;
+    this.pending.length = this.rockets.length = 0;
+    for (const pool of [this.glow, this.soft]) {
+      pool.list.length = pool.queue.length = 0;
+      pool.bb.commit(0);
+    }
+    for (const ring of this.rings) {
+      ring.life = ring.max;
+      ring.m.visible = false;
+    }
+  }
+
   setQuality(q) {
     this.quality = q;
     this.mul = q === 'high' ? 1 : 0.5;
@@ -155,6 +170,7 @@ export class FX {
 
   /** Ütés: lökéshullám gyűrű, szikrák, villanás. strength ≈ sebességváltozás (m/s). */
   impact(pos, normal, strength, color = new THREE.Color(0.4, 0.9, 1.6)) {
+    if (this.reduced) return;
     const s = Math.min(1.5, strength / 10);
     this.ring(pos, normal, color.clone().multiplyScalar(1.2 + s), 0.25 + s * 0.45, 0.28 + s * 0.12);
     this.glow.spawn({ x: pos.x, y: pos.y, z: pos.z, vx: 0, vy: 0, vz: 0, life: 0, max: 0.14, s0: 0.35 + s * 0.4, s1: 0.1, r: color.r * 2, g: color.g * 2, b: color.b * 2, a0: 1, grav: 0, drag: 0, shape: 0, rot: 0, rotV: 0 });
@@ -212,6 +228,7 @@ export class FX {
 
   /** Konfetti eső. */
   confetti(at, count = 260) {
+    if (this.reduced) return;
     const cols = [[1, 0.25, 0.3], [1, 0.85, 0.2], [0.25, 0.7, 1], [0.35, 1, 0.5], [1, 0.45, 1], [1, 1, 1]];
     for (let i = 0; i < this.n(count); i++) {
       const c = cols[i % cols.length];
@@ -226,6 +243,7 @@ export class FX {
 
   /** Tűzijáték a tenger fölött (a gép térfele mögött). */
   fireworks(count = 6, spread = 1) {
+    if (this.reduced) return;
     for (let i = 0; i < count; i++) this.pending.push({ at: this.time + i * rand(0.25, 0.55) * spread });
   }
 

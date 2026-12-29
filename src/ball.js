@@ -295,6 +295,12 @@ export class Ball {
       this.marker.scale.set(p, p, 1);
     }
 
+    if (this.reduced || !this.mesh.visible) {
+      this.glow.visible = this.trail.visible = false;
+      this.trailAlpha = 0;
+      return;
+    }
+
     // fénycsík: pontok rögzítése ~90 Hz-en, a feje mindig a labdánál
     const speed = this.vel.length();
     const pts = this.trailPts;

@@ -82,6 +82,17 @@
   check(g.phase === 'over', 'Keep-up result');
   select('Main Menu');
   select('Settings');
+  select('Comfort & Controls');
+  select('Reduced effects');
+  g.fx.fireworks(3);
+  check(g.ball.reduced && !g.fx.pending.length, 'Reduced effects');
+  select('VR vibration');
+  check(g.input.haptics === 0, 'Vibration disabled');
+  select('VR serve side');
+  check(g.settings.serveSide === 'Right', 'Right-handed serve');
+  select('Mouse speed');
+  check(g.desktop.sensitivity === 1.25, 'Sensitivity multiplier');
+  select('Back');
   select('Back');
   select('How to Play');
   select('Back');

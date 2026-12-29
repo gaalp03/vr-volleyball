@@ -114,8 +114,10 @@ class HandState {
     this.wrist = new THREE.Vector3();
     this.vel = new THREE.Vector3();     // tenyér sebesség (valós m/s, világ)
     this.elbowVel = new THREE.Vector3();
-    this.hist = [];                     // [{p, t}]
-    this.ehist = [];
+    this.samples = Array.from({ length: 2 }, () => ({
+      palm: new THREE.Vector3(), elbow: new THREE.Vector3(), time: 0,
+    }));
+    this.sampleIndex = 0;
     this.squeezing = false;
     this.selecting = false;
     this.buttonsPrev = [];
@@ -326,20 +328,25 @@ export class PlayerInput {
         h.elbow.copy(start).add(_v);
       }
 
-      // sebesség (véges különbség, 2 frame ablak)
-      const t = this.time;
-      if (h.fresh) { h.hist.length = 0; h.ehist.length = 0; h.palmPrev.copy(h.palm); h.elbowPrev.copy(h.elbow); h.vel.set(0, 0, 0); h.elbowVel.set(0, 0, 0); h.fresh = false; }
-      h.hist.push({ p: h.palm.clone(), t });
-      h.ehist.push({ p: h.elbow.clone(), t });
-      while (h.hist.length > 3) h.hist.shift();
-      while (h.ehist.length > 3) h.ehist.shift();
-      if (h.hist.length >= 2) {
-        const a = h.hist[0], b = h.hist[h.hist.length - 1];
-        const ddt = Math.max(1e-3, b.t - a.t);
-        h.vel.subVectors(b.p, a.p).divideScalar(ddt);
-        const ea = h.ehist[0], eb = h.ehist[h.ehist.length - 1];
-        h.elbowVel.subVectors(eb.p, ea.p).divideScalar(ddt);
+      // Compare to two frames ago without allocating vectors every frame.
+      if (h.fresh) {
+        h.palmPrev.copy(h.palm);
+        h.elbowPrev.copy(h.elbow);
+        for (const sample of h.samples) {
+          sample.palm.copy(h.palm);
+          sample.elbow.copy(h.elbow);
+          sample.time = this.time;
+        }
+        h.fresh = false;
       }
+      const previous = h.samples[h.sampleIndex];
+      const elapsed = Math.max(0.001, this.time - previous.time);
+      h.vel.subVectors(h.palm, previous.palm).divideScalar(elapsed);
+      h.elbowVel.subVectors(h.elbow, previous.elbow).divideScalar(elapsed);
+      previous.palm.copy(h.palm);
+      previous.elbow.copy(h.elbow);
+      previous.time = this.time;
+      h.sampleIndex = 1 - h.sampleIndex;
       // pózból jövő sebesség, ha a rendszer adja (pontosabb)
       if (!h.isHand && h.grip.hasLinearVelocity && h.grip.linearVelocity) {
         this.rig.getWorldQuaternion(_q);
@@ -440,13 +447,14 @@ export class PlayerInput {
     for (const h of this.hands) h.laser.visible = visible && h.connected && !!h.source && h.source.targetRayMode === 'tracked-pointer';
   }
 
-  pulse(h, intensity = 0.6, ms = 60) {
+  async pulse(h, intensity = 0.6, ms = 60) {
     const gp = h && h.source && h.source.gamepad;
-    if (!gp) return;
+    if (!gp || !this.haptics) return;
+    intensity *= this.haptics;
     try {
-      if (gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse) gp.hapticActuators[0].pulse(intensity, ms);
+      if (gp.hapticActuators && gp.hapticActuators[0] && gp.hapticActuators[0].pulse) await gp.hapticActuators[0].pulse(intensity, ms);
       else if (gp.vibrationActuator && gp.vibrationActuator.playEffect) {
-        gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: intensity, weakMagnitude: intensity });
+        await gp.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: intensity, weakMagnitude: intensity });
       }
     } catch { /* nem támogatott */ }
   }
@@ -467,6 +475,7 @@ export class DesktopControls {
     this.enabled = false;
     this.listeners = {};
     this.locked = false;
+    this.sensitivity = 1;
     this.captureWanted = false;
     this.freeAim = false;
     camera.position.set(0, 1.65, 0);
@@ -499,8 +508,8 @@ export class DesktopControls {
     document.addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
       if (this.locked) {
-        this.yaw -= e.movementX * 0.0022;
-        this.pitch -= e.movementY * 0.0022;
+        this.yaw -= e.movementX * 0.0022 * this.sensitivity;
+        this.pitch -= e.movementY * 0.0022 * this.sensitivity;
         this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch));
       }
       this.mouseX = (e.clientX / window.innerWidth) * 2 - 1;

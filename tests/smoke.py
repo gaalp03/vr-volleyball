@@ -37,6 +37,7 @@ def smoke():
         assert page.locator("#challenge").inner_text() == "340"
         assert page.evaluate("window.__game.tour.stars === 7 && window.__game.ball.kit.label === 'Champion'")
         assert page.evaluate("window.__game.tour.saves[2].ai === 1")
+        assert page.evaluate("window.__game.settings.reduced && window.__game.input.haptics === 0")
         assert not errors, errors
         browser.close()
         server.shutdown()

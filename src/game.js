@@ -55,6 +55,7 @@ export class Game {
     if (this.fx) this.fx.audio = this.audio;
     this.applyCourt();
     this.audio.enabled = this.settings.sound;
+    this.applyComfort();
 
     // bemenet események
     this.input.on('selectstart', (h) => this.onSelect(h));
@@ -421,49 +422,80 @@ export class Game {
     });
   }
 
-  showSettings() {
+  applyComfort() {
     const s = this.settings;
-    const courtLabel = () => {
-      if (s.court !== 'auto') return COURT_PRESETS[s.court].label;
-      const c = this.courtDims();
-      return this.playArea ? `Auto ${c.w.toFixed(1)}×${c.d.toFixed(1)} m` : 'Auto (medium)';
-    };
-    const change = (fn) => (side) => {
-      fn(side);
-      saveSettings(s);
-      if (this.phase === 'menu') {
-        this.applyCourt();
-        if (!this.xr) this.recenter();
-      }
-      this.audio.setEnabled(s.sound);
-      this.showSettings();
-    };
-    const gfx = (fn) => (side) => {
-      fn(side);
-      saveSettings(s);
-      if (this.onGraphics) this.onGraphics(s);
-      this.showSettings();
-    };
+    this.input.haptics = s.haptics;
+    this.desktop.sensitivity = s.sensitivity;
+    this.ball.reduced = this.toast.reduced = s.reduced;
+    this.fx?.setReduced(s.reduced);
+    if (!s.marker) this.ball.showMarker(null);
+  }
+
+  showSettings(comfort = false) {
+    const s = this.settings;
+    const paused = this.phase === 'paused';
+    const choose = (label, key, values, format = String) => ({
+      label, value: format(s[key]),
+      action: (direction) => {
+        s[key] = cycle(values, s[key], direction);
+        saveSettings(s);
+        if (key === 'quality' || key === 'time') this.onGraphics?.(s);
+        if (key === 'court' || key === 'net' || key === 'difficulty') {
+          this.applyCourt();
+          if (!this.xr) this.recenter();
+        }
+        if (key === 'sound') this.audio.setEnabled(s.sound);
+        this.applyComfort();
+        this.showSettings(comfort);
+      },
+    });
+    const toggle = (label, key) => choose(label, key, [false, true], on => on ? 'On' : 'Off');
+    const preset = (label, key, list) => choose(label, key, Object.keys(list), id => list[id].label);
+    const rules = [
+      preset('Difficulty', 'difficulty', DIFFICULTIES),
+      ...(s.courtMode === 'full' ? [] : [
+        choose('Room size', 'court', Object.keys(COURT_PRESETS), id => {
+          if (id !== 'auto') return COURT_PRESETS[id].label;
+          const c = this.courtDims();
+          return this.playArea ? `Auto ${c.w.toFixed(1)}×${c.d.toFixed(1)} m` : 'Auto (medium)';
+        }),
+      ]),
+      preset('Net height', 'net', NET_HEIGHTS),
+      choose('Points per set', 'points', POINT_TARGETS),
+      choose('Sets', 'sets', SET_COUNTS, n => n === 1 ? 'Single set' : 'Best of 3'),
+    ];
+    const controls = [
+      toggle('Landing marker', 'marker'),
+      toggle('Reduced effects', 'reduced'),
+      choose('VR serve side', 'serveSide', ['Left', 'Center', 'Right']),
+      choose('VR vibration', 'haptics', [0, 0.4, 1], n => n === 0 ? 'Off' : n === 1 ? 'Full' : 'Light'),
+      s.courtMode === 'full' ? { label: 'Stick movement', disabled: true, value: 'Full court' }
+        : toggle('Stick movement', 'locomotion'),
+      toggle('Desktop map', 'radar'),
+      choose('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.25, 1.5], n => `${100 * n}%`),
+    ];
+    const general = [
+      ...(!paused ? rules : []),
+      toggle('Sound', 'sound'),
+      choose('Graphics', 'quality', Object.keys(QUALITY), id => id === 'auto'
+        ? `Auto · ${QUALITY[resolveQuality(id)].label}` : QUALITY[id].label),
+      preset('Time of day', 'time', TIMES),
+      { label: 'Comfort & Controls', action: () => this.showSettings(true) },
+    ];
     this.openPage({
-      id: 'settings',
-      title: 'Settings',
-      subtitle: this.phase === 'paused' ? 'Change rules and court size between games'
+      id: comfort ? 'comfort' : 'settings',
+      title: comfort ? 'Comfort & Controls' : 'Settings',
+      subtitle: paused && !comfort ? 'Change rules and court size between games'
         : 'Select the left or right side to change a setting',
       items: [
-        ...(this.phase === 'paused' ? [] : [
-        { label: 'Difficulty', value: DIFFICULTIES[s.difficulty].label, action: change((d) => { s.difficulty = cycle(Object.keys(DIFFICULTIES), s.difficulty, d); }) },
-        ...(s.courtMode === 'full' ? [] : [{ label: 'Room size', value: courtLabel(), action: change((d) => { s.court = cycle(Object.keys(COURT_PRESETS), s.court, d); }) }]),
-        { label: 'Net height', value: NET_HEIGHTS[s.net].label, action: change((d) => { s.net = cycle(Object.keys(NET_HEIGHTS), s.net, d); }) },
-        { label: 'Points per set', value: String(s.points), action: change((d) => { s.points = cycle(POINT_TARGETS, s.points, d); }) },
-        { label: 'Sets', value: s.sets === 1 ? 'Single set' : 'Best of 3', action: change((d) => { s.sets = cycle(SET_COUNTS, s.sets, d); }) },
-        ]),
-        { label: 'Landing marker', value: s.marker ? 'On' : 'Off', action: change(() => { s.marker = !s.marker; }) },
-        { label: 'Stick movement', disabled: s.courtMode === 'full', value: s.courtMode === 'full' ? 'Full court' : s.locomotion ? 'On' : 'Off', action: change(() => { s.locomotion = !s.locomotion; }) },
-        { label: 'Sound', value: s.sound ? 'On' : 'Off', action: change(() => { s.sound = !s.sound; }) },
-        { label: 'Graphics', value: s.quality === 'auto' ? `Auto · ${QUALITY[resolveQuality('auto')].label.split(' ')[0]}` : QUALITY[s.quality].label, action: gfx((d) => { s.quality = cycle(Object.keys(QUALITY), s.quality, d); }) },
-        { label: 'Time of day', value: TIMES[s.time].label, action: gfx((d) => { s.time = cycle(Object.keys(TIMES), s.time, d); }) },
-        { label: 'Back', primary: true, action: () => (this.phase === 'paused' ? this.showPause() : this.showMain()) },
+        ...(comfort ? controls : general),
+        { label: 'Back', primary: true, action: () => {
+          if (comfort) this.showSettings();
+          else if (paused) this.showPause();
+          else this.showMain();
+        } },
       ],
+      footer: comfort ? 'Reduced effects turns off flashes, trails and fireworks' : '',
     });
   }
 
@@ -681,7 +713,8 @@ export class Game {
   floatPoint(out) {
     const h = this.input.head;
     const f = this.input.fwd;
-    const offset = this.xr ? 0 : this.target.visible && this.target.position.x > h.x ? -0.19 : 0.19;
+    const offset = this.xr ? { Left: -0.16, Right: 0.16, Center: 0 }[this.settings.serveSide]
+      : this.target.visible && this.target.position.x > h.x ? -0.19 : 0.19;
     return out.set(h.x + f.x * 0.45, Math.max(0.9, h.y - 0.3), h.z + f.z * 0.45)
       .addScaledVector(this.input.right, offset);
   }
@@ -702,6 +735,7 @@ export class Game {
     this.ball.vel.set(0, 4.3, 0).addScaledVector(this.input.fwd, 0.15);
     this.ball.spin.set(0, 0, 0);
     this.serveStage = 'toss';
+    this.contactIgnore = 0.09;
     this.toast.mesh.visible = false;
     this.audio.play('whoosh', this.ball.pos, 0.5);
   }
@@ -922,7 +956,7 @@ export class Game {
   }
 
   collidePlayer(alpha) {
-    if (this.contactIgnore > 0) return; // az előző érintés után a labda épp elhagyja a kezet
+    if (this.contactIgnore > 0 || this.touchCooldown > 0) return; // az előző érintés után a labda épp elhagyja a kezet
     const ball = this.ball;
     const reach = this.diff.reach;
     const setPose = this.input.setPose;
@@ -942,6 +976,7 @@ export class Game {
       return;
     }
     for (const hd of this.input.hands) {
+      if (this.contactIgnore > 0) break;
       if (!hd.active) continue;
       if (this.serveStage === 'held' && this.phase === 'serve') continue;
       if (hd === this.ignoreHand && this.ignoreTimer > 0) continue;
@@ -1006,7 +1041,7 @@ export class Game {
     this.audio.play(name, this.ball.pos, clamp(dv / 10, 0.35, 1), rand(0.95, 1.08));
     if (hd) {
       this.input.pulse(hd, clamp(dv / 12, 0.25, 1), dv > 8 ? 90 : 50);
-      if (this.input.flash) this.input.flash(hd, clamp(dv / 9, 0.35, 1.2));
+      if (!this.settings.reduced && this.input.flash) this.input.flash(hd, clamp(dv / 9, 0.35, 1.2));
     }
     if (this.fx) {
       if (n) _n.copy(n); else _n.copy(this.ball.vel).normalize();

@@ -529,7 +529,7 @@ export class Toast {
     this.timer -= dt;
     this.age += dt;
     const x = Math.min(1, this.age / 0.38);
-    const k = 0.45 + 0.55 * backOut(x);
+    const k = this.reduced ? 1 : 0.45 + 0.55 * backOut(x);
     const scale = k * (this.size || 1);
     this.mesh.scale.set(scale, scale, 1);
     this.mesh.material.opacity = Math.min(1, this.timer * 3.5, this.age * 8);

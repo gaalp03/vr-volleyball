@@ -458,6 +458,7 @@ export class Game {
   autoToss() {
     this.floatPoint(this.ball.pos);
     this.ball.vel.set(0, 4.3, 0).addScaledVector(this.input.fwd, 0.15);
+    this.ball.spin.set(0, 0, 0);
     this.serveStage = 'toss';
     this.audio.play('whoosh', this.ball.pos, 0.5);
   }
@@ -509,7 +510,9 @@ export class Game {
       return;
     }
     const p = this.ball.pos;
+    if (p.z < -BALL_R) return;
     let v;
+    this.ball.spin.set(0, 0, 0);
     if (kind === 'attack' || inServe) {
       // oda üt, ahova nézel
       const dir = new THREE.Vector3();
@@ -519,7 +522,9 @@ export class Game {
         const t = -head.y / dir.y;
         tgt = head.clone().addScaledVector(dir, t);
       } else {
-        tgt = new THREE.Vector3(head.x + dir.x * 6, 0, head.z + dir.z * 6);
+        // A level gaze aims deep, even on a compact court.
+        const depth = head.z + this.court.d * 0.8;
+        tgt = new THREE.Vector3(head.x + dir.x * depth, 0, head.z + dir.z * depth);
       }
       tgt.y = BALL_R;
       if (tgt.z > -0.4) tgt.z = -this.court.d * 0.6;
@@ -528,11 +533,15 @@ export class Game {
       const inX = clamp(tgt.x, -w / 2 + 0.25, w / 2 - 0.25), inZ = clamp(tgt.z, -d + 0.25, -0.5);
       tgt.x += (inX - tgt.x) * this.diff.assist;
       tgt.z += (inZ - tgt.z) * this.diff.assist;
-      const err = (1 - this.diff.assist) * 0.6;
+      // Avoid wild launches when the view grazes the horizon.
+      tgt.x = clamp(tgt.x, -w / 2 - 0.6, w / 2 + 0.6);
+      tgt.z = Math.max(tgt.z, -d - 0.6);
+      const err = this.isDrill ? 0 : (1 - this.diff.assist) * 0.35;
       tgt.x += rand(-err, err);
       tgt.z += rand(-err, err);
       const T = clamp(p.distanceTo(tgt) / (this.settings.difficulty === 'hard' ? 9 : 7), 0.55, 1.6);
-      v = solveOverNet(p, tgt, T, this.net.top, 0.08).v;
+      this.ball.spin.set(inServe ? -12 : -20, -dir.x * 12, 0);
+      v = solveOverNet(p, tgt, T, this.net.top, 0.08, this.ball.spin).v;
     } else {
       const pp = this.playerPos();
       const tgt = kind === 'set'
@@ -544,7 +553,7 @@ export class Game {
     }
     const dv = v.distanceTo(this.ball.vel);
     this.ball.vel.copy(v);
-    this.ball.spin.set(rand(-8, 8), rand(-3, 3), rand(-8, 8));
+
     this.touchFx(dv, null);
     this.onPlayerTouch({ kind: kind === 'attack' ? 'hand' : 'platform', desktop: true });
   }
@@ -620,10 +629,9 @@ export class Game {
     for (let i = 1; i <= n; i++) {
       const rules = allowRules && this.phase === 'rally';
       const prevZ = ball.pos.z;
-      stepBall(ball.pos, ball.vel, h);
+      stepBall(ball.pos, ball.vel, h, ball.spin);
       const impact = collideNet(ball.pos, ball.vel, this.net);
       if (impact > 0) {
-        if (Math.abs(ball.pos.z) < 0.02 && ball.pos.y > this.net.top) ball.vel.z += (Math.random() - 0.5) * 0.6;
         if (impact > 0.6) {
           this.audio.play('net', ball.pos, clamp(impact / 8, 0.2, 1));
           this.world.hitNet(ball.pos.x, impact);
@@ -635,7 +643,7 @@ export class Game {
         this.onCross(prevZ);
         replan = false;
       }
-      if (this.xr) this.collidePlayer(i / n);
+      if (this.xr && (this.phase === 'rally' || this.phase === 'serve')) this.collidePlayer(i / n);
       if (ball.pos.y <= BALL_R) {
         ball.pos.y = BALL_R;
         if (ball.vel.y < -0.8) {
@@ -732,7 +740,7 @@ export class Game {
     const before = ball.vel.clone();
     ball.vel.copy(vh).addScaledVector(vt, 0.75).addScaledVector(n, -e * vn);
     // pörgés az érintő irányú csúszásból
-    ball.spin.crossVectors(n, vt).multiplyScalar(-1 / 0.105 * 0.4);
+    ball.spin.crossVectors(n, vt).multiplyScalar(0.4 / BALL_R);
     if (ball.spin.length() > 40) ball.spin.setLength(40);
     const dv = before.distanceTo(ball.vel);
     if (this.phase === 'serve' && this.serveStage === 'float' && dv < 2.5) { ball.vel.set(0, 0, 0); return; }
@@ -811,7 +819,7 @@ export class Game {
     const head = this.input.head;
     const pp = this.playerPos();
     // merre menne magától?
-    const natural = predictLanding(p, v, this.net);
+    const natural = predictLanding(p, v, this.net, this.ball.spin);
     const goesOver = natural.landed && natural.pos.z < -0.05 && this.clearsNet(p, v);
     let intent = forced;
     if (!intent) {
@@ -838,7 +846,7 @@ export class Game {
       }
       const apexAdd = { easy: 1.5, normal: 1.25, hard: 1.0 }[this.settings.difficulty];
       const T = flightTimeForApex(p.y, tgt.y, Math.max(p.y, tgt.y) + apexAdd);
-      vDes = solveShot(p, tgt, T);
+      vDes = solveShot(p, tgt, T, ball.spin);
       a = clamp(a + 0.22, 0, 0.92);
       if (kind === 'set') a = Math.max(a, 0.8);           // feladás VR-ban nehéz – erős segítség
       else if (v.y < 0 && kind === 'hand') a = Math.min(a, 0.5); // lefelé csapott labda – kevés segítség
@@ -849,7 +857,7 @@ export class Game {
       v.y += (vDes.y - v.y) * a;
     } else {
       // támadás: a labdát a gép térfelére
-      const land = natural.landed ? natural : predictLanding(p, v, null);
+      const land = natural.landed ? natural : predictLanding(p, v, null, ball.spin);
       const tgt = land.pos.clone();
       const inside = goesOver && Math.abs(tgt.x) < w / 2 - 0.05 && tgt.z > -d + 0.05;
       if (!goesOver) {
@@ -864,7 +872,7 @@ export class Game {
       const speed = Math.max(4, v.length());
       let T = clamp(goesOver ? natural.t : p.distanceTo(tgt) / speed + 0.35, 0.5, 2.2);
       if (!goesOver) T = Math.max(T, 1.0); // mentett labda: inkább íves
-      vDes = solveOverNet(p, tgt, T, this.net.top, 0.12).v;
+      vDes = solveOverNet(p, tgt, T, this.net.top, 0.12, ball.spin).v;
       if (inside) a *= 0.3; // ha amúgy is jó, alig nyúlunk bele
       if (kind === 'platform' || kind === 'arm') a += 0.15; // alás pontatlanabb
       if (serve) a = Math.max(a, 0.35);
@@ -878,16 +886,16 @@ export class Game {
   }
 
   clearsNet(p, v) {
-    const h = heightAtNet(p, v);
+    const h = heightAtNet(p, v, this.ball.spin);
     if (h === null || h < this.net.top + BALL_R) return false;
-    const land = predictLanding(p, v, this.net);
+    const land = predictLanding(p, v, this.net, this.ball.spin);
     return land.landed && land.pos.z < -0.05;
   }
 
   afterBallChange() {
     if (this.phase !== 'rally') return;
     const ball = this.ball;
-    const land = predictLanding(ball.pos, ball.vel, this.net);
+    const land = predictLanding(ball.pos, ball.vel, this.net, ball.spin);
     // becsapódás jelző a te térfeleden
     if (this.settings.marker && land.landed && land.pos.z > 0 && this.mode !== 'keepup') {
       const { w, d } = this.court;
@@ -898,11 +906,11 @@ export class Game {
     } else this.ball.showMarker(null);
 
     if (this.mode !== 'match') return;
-    const headingToAI = ball.pos.z < 0 || (land.landed && land.pos.z < 0) || (land.cross && ball.vel.z < 0);
+    const headingToAI = land.pos.z < 0 || (land.cross && ball.vel.z < 0);
     if (this.servePending === 'ai' && ball.pos.z < 0) { this.ai.goHome(); return; }
     if (headingToAI && this.touches.ai < 3) {
-      this.ai.replan(ball.pos, ball.vel, this.touches.ai + 1, { net: this.net, playerPos: this.playerPos() });
-    } else if (ball.pos.z > 0) {
+      this.ai.replan(ball.pos, ball.vel, this.touches.ai + 1, { net: this.net, spin: this.ball.spin, playerPos: this.playerPos() });
+    } else {
       this.ai.goHome();
     }
   }
@@ -929,7 +937,8 @@ export class Game {
     this.touches.player = 0;
     this.touches.ai = 0;
     this.servePending = null;
-    if (this.mode === 'match') this.afterBallChange();
+    // Keep an existing receive plan. Crossing the net isn't a new hit.
+    if (this.mode === 'match' && !(toAI && this.ai.plan)) this.afterBallChange();
   }
 
   onLand() {
@@ -1009,8 +1018,8 @@ export class Game {
     this.ball.resetTrail();
     const tgt = this.ai.pickTarget(this.playerPos(), 0.9);
     const T = rand(this.diff.lobTime[0], this.diff.lobTime[1]) * 1.05;
-    this.ball.vel.copy(solveOverNet(mouth, tgt, T, this.net.top, 0.3).v);
     this.ball.spin.set(rand(-5, 5), 0, rand(-5, 5));
+    this.ball.vel.copy(solveOverNet(mouth, tgt, T, this.net.top, 0.3, this.ball.spin).v);
     this.lastToucher = 'machine';
     this.touches.player = 0;
     this.phase = 'rally';
@@ -1150,7 +1159,7 @@ export class Game {
       if (r === 'toss') stepBall(this.ball.pos, this.ball.vel, gdt);
       else if (r && r.hit) {
         this.ball.vel.copy(r.hit);
-        this.ball.spin.set(rand(-10, 10), 0, rand(-4, 4));
+
         this.audio.play('hit', this.ball.pos, 0.8);
         this.phase = 'rally';
         this.servePending = 'ai';
@@ -1191,7 +1200,7 @@ export class Game {
     this.aiRetryTimer = 0.12;
     const b = this.ball;
     if (b.pos.z > 0 && b.vel.z >= 0) return;
-    this.ai.replan(b.pos, b.vel, this.touches.ai + 1, { net: this.net, playerPos: this.playerPos(), retry: true });
+    this.ai.replan(b.pos, b.vel, this.touches.ai + 1, { net: this.net, spin: this.ball.spin, playerPos: this.playerPos(), retry: true });
   }
 
   updateAIHit(gdt) {
@@ -1202,10 +1211,10 @@ export class Game {
     const standErr = this.ai.pos.distanceTo(plan.stand);
     const ballErr = this.ball.pos.distanceTo(plan.contact);
     if (standErr < 0.45 && ballErr < 0.6 && this.ball.pos.z < 0) {
-      const { v, kind } = this.ai.computeHit(this.ball.pos, this.net, this.playerPos());
+      const { v, kind } = this.ai.computeHit(this.ball.pos, this.net, this.playerPos(), this.ball.spin);
       const dv = v.distanceTo(this.ball.vel);
       this.ball.vel.copy(v);
-      this.ball.spin.set(rand(-8, 8), rand(-2, 2), rand(-8, 8));
+
       this.audio.play(kind === 'spike' ? 'spike' : dv > 5 ? 'hit' : 'bump', this.ball.pos, clamp(dv / 10, 0.4, 1));
       if (this.fx) {
         _col.setRGB(kind === 'spike' ? 2.0 : 1.7, kind === 'spike' ? 0.55 : 0.5, kind === 'spike' ? 0.2 : 0.45);

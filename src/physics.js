@@ -5,15 +5,26 @@ import { BALL_R, GRAVITY, DRAG_K } from './config.js';
 const _tmp = new THREE.Vector3();
 const _q = new THREE.Vector3();
 
-/** Egy integrációs lépés (félig implicit Euler). */
-export function stepBall(pos, vel, dt) {
-  const k = DRAG_K * Math.hypot(vel.x, vel.y, vel.z);
-  vel.x -= vel.x * k * dt;
-  vel.z -= vel.z * k * dt;
-  vel.y -= (GRAVITY + vel.y * k) * dt;
-  pos.x += vel.x * dt;
-  pos.y += vel.y * dt;
-  pos.z += vel.z * dt;
+// A modest Magnus force makes topspin dip and sidespin bend. Angular
+// velocity stays constant during free flight. Contacts change the spin.
+const MAGNUS = 0.004;
+const still = new THREE.Vector3();
+const mid = new THREE.Vector3();
+const acc = new THREE.Vector3();
+
+function acceleration(v, spin) {
+  acc.crossVectors(spin, v).multiplyScalar(MAGNUS);
+  acc.addScaledVector(v, -DRAG_K * v.length());
+  acc.y -= GRAVITY;
+  return acc;
+}
+
+// Midpoint integration keeps the shot solver, aim marker and the live ball
+// in agreement even though they run at different refresh rates.
+export function stepBall(pos, vel, dt, spin = still) {
+  mid.copy(vel).addScaledVector(acceleration(vel, spin), dt * 0.5);
+  pos.addScaledVector(mid, dt);
+  vel.addScaledVector(acceleration(mid, spin), dt);
 }
 
 /**
@@ -53,20 +64,29 @@ export function collideNet(pos, vel, net) {
  * Röppálya szimuláció. cb(t, pos, vel) minden lépésben; ha true-t ad vissza, megáll.
  * Visszaadja a földet érés adatait.
  */
-export function simulate(p0, v0, { net = null, maxT = 5, dt = 1 / 120, cb = null } = {}) {
+export function simulate(p0, v0, { net = null, maxT = 5, dt = 1 / 120, cb = null, spin = still } = {}) {
   const pos = p0.clone();
   const vel = v0.clone();
   let t = 0;
-  let prevZ = pos.z;
+  const prior = pos.clone();
   const out = { landed: false, t: maxT, pos: null, cross: null };
   while (t < maxT) {
-    stepBall(pos, vel, dt);
-    t += dt;
-    if (net) collideNet(pos, vel, net);
-    if (!out.cross && Math.sign(pos.z) !== Math.sign(prevZ) && prevZ !== 0) {
-      out.cross = { t, pos: pos.clone() };
+    prior.copy(pos);
+    // Even a fast spike must not skip the net between two samples.
+    const h = Math.min(dt, maxT - t, BALL_R * 0.8 / Math.max(1, Math.abs(vel.z)));
+    stepBall(pos, vel, h, spin);
+    if (net && collideNet(pos, vel, net) > 0) spin = spin.clone().multiplyScalar(0.5);
+    const down = pos.y <= BALL_R && prior.y > BALL_R;
+    const fraction = down ? (prior.y - BALL_R) / (prior.y - pos.y) : 1;
+    if (!out.cross && prior.z !== 0 && prior.z * pos.z <= 0) {
+      const k = prior.z / (prior.z - pos.z);
+      if (k <= fraction) out.cross = { t: t + k * h, pos: prior.clone().lerp(pos, k) };
     }
-    prevZ = pos.z;
+    if (down) {
+      pos.lerpVectors(prior, pos, fraction);
+      pos.y = BALL_R;
+    }
+    t += h * fraction;
     if (cb && cb(t, pos, vel)) { out.t = t; out.pos = pos.clone(); out.vel = vel.clone(); return out; }
     if (pos.y <= BALL_R) {
       out.landed = true; out.t = t; out.pos = pos.clone(); out.pos.y = BALL_R; out.vel = vel.clone();
@@ -79,17 +99,17 @@ export function simulate(p0, v0, { net = null, maxT = 5, dt = 1 / 120, cb = null
 }
 
 /** Hol éri el a labda a talajt. */
-export function predictLanding(pos, vel, net) {
-  return simulate(pos, vel, { net, maxT: 6 });
+export function predictLanding(pos, vel, net, spin) {
+  return simulate(pos, vel, { net, maxT: 6, spin });
 }
 
 /** Pozíció t idő múlva (háló nélkül). */
-export function positionAt(p0, v0, T, dt = 1 / 240) {
+export function positionAt(p0, v0, T, dt = 1 / 240, spin = still) {
   const pos = p0.clone();
   const vel = v0.clone();
   let t = 0;
-  while (t + dt <= T) { stepBall(pos, vel, dt); t += dt; }
-  if (T - t > 1e-6) stepBall(pos, vel, T - t);
+  while (t + dt <= T) { stepBall(pos, vel, dt, spin); t += dt; }
+  if (T - t > 1e-6) stepBall(pos, vel, T - t, spin);
   return pos;
 }
 
@@ -97,14 +117,14 @@ export function positionAt(p0, v0, T, dt = 1 / 240) {
  * Kiszámolja azt a kezdősebességet, amivel a labda `from`-ból indulva T idő múlva `target`-ben lesz
  * (légellenállással). Iteratív lövéses módszer.
  */
-export function solveShot(from, target, T) {
+export function solveShot(from, target, T, spin) {
   const v = new THREE.Vector3(
     (target.x - from.x) / T,
     (target.y - from.y + 0.5 * GRAVITY * T * T) / T,
     (target.z - from.z) / T,
   );
   for (let i = 0; i < 10; i++) {
-    const p = positionAt(from, v, T, 1 / 180);
+    const p = positionAt(from, v, T, 1 / 120, spin);
     _tmp.subVectors(target, p);
     if (_tmp.lengthSq() < 1e-4) break;
     v.addScaledVector(_tmp, 1.05 / T);
@@ -121,29 +141,30 @@ export function flightTimeForApex(y0, y1, apex) {
 /**
  * Lövés a háló fölött: T-t addig növeli, amíg a labda átjut a háló fölött (margin-nal).
  */
-export function solveOverNet(from, target, T, netTop, margin = 0.12, maxT = 3.2) {
+export function solveOverNet(from, target, T, netTop, margin = 0.12, spin, maxT = 3.2) {
   let t = T;
-  let v = solveShot(from, target, t);
+  let v = solveShot(from, target, t, spin);
   for (let i = 0; i < 14; i++) {
-    const h = heightAtNet(from, v);
+    const h = heightAtNet(from, v, spin);
     if (h === null || h > netTop + BALL_R + margin) return { v, T: t };
+    if (t + 0.08 > maxT) break;
     t += 0.08;
-    if (t > maxT) break;
-    v = solveShot(from, target, t);
+    v = solveShot(from, target, t, spin);
   }
   return { v, T: t };
 }
 
 /** Milyen magasan van a labda, amikor átlépi a z=0 síkot (null ha nem lépi át). */
-export function heightAtNet(from, v) {
+export function heightAtNet(from, v, spin) {
   if (Math.abs(v.z) < 1e-4) return null;
   const pos = from.clone();
   const vel = v.clone();
   const dt = 1 / 240;
   const s0 = Math.sign(pos.z);
   for (let t = 0; t < 4; t += dt) {
-    stepBall(pos, vel, dt);
-    if (Math.sign(pos.z) !== s0) return pos.y;
+    const y = pos.y, z = pos.z;
+    stepBall(pos, vel, dt, spin);
+    if (Math.sign(pos.z) !== s0) return y + (pos.y - y) * z / (z - pos.z);
     if (pos.y < 0) return null;
   }
   return null;

@@ -65,7 +65,11 @@ export class Opponent {
   setup(court, diff) {
     this.court = court;
     this.diff = diff;
-    this.home = new THREE.Vector2(0, -court.d * 0.55);
+    // teljes pályán messzebbre is üt (a játékos joystickkal is mozoghat)
+    this.fieldMul = court.d >= 6 ? 1.4 : 1;
+    // egyedül véd egy teljes 8×8-as térfelet: gyorsabb lábmunka (sprint), középebb alapállás
+    this.speedMul = court.d >= 6 ? 1.9 : 1;
+    this.home = new THREE.Vector2(0, -court.d * (court.d >= 6 ? 0.48 : 0.55));
     this.pos.copy(this.home);
     this.target.copy(this.home);
     this.vel.set(0, 0);
@@ -97,7 +101,7 @@ export class Opponent {
     const diff = this.diff;
 
     // hova érkezne?
-    const land = simulate(ballPos, ballVel, { net: ctx.net, maxT: 6 });
+    const land = simulate(ballPos, ballVel, { net: ctx.net, spin: ctx.spin, maxT: 6 });
     if (land.landed && land.pos.z > 0.05) { this.goHome(); return; } // nálunk nem ér földet
     if (touchNo === 1 && land.landed && !retry) {
       const out = Math.abs(land.pos.x) > w / 2 + 0.06 || land.pos.z < -d - 0.06;
@@ -126,7 +130,7 @@ export class Opponent {
     // mintavételezés a pályán
     const samples = [];
     simulate(ballPos, ballVel, {
-      net: ctx.net, maxT: 5, dt: 1 / 60,
+      net: ctx.net, spin: ctx.spin, maxT: 5, dt: 1 / 60,
       cb: (t, p, v) => {
         if (p.z < -0.18 && p.z > -d - 2.0 && Math.abs(p.x) < w / 2 + 1.5 && p.y > 0.3 && p.y < maxReach) {
           samples.push({ t, p: p.clone(), v: v.clone() });
@@ -141,7 +145,7 @@ export class Opponent {
       const standX = s.p.x;
       const standZ = clamp(s.p.z - off, -d - 2.0, -0.35);
       const dist = Math.hypot(standX - this.pos.x, standZ - this.pos.y);
-      const need = (retry ? 0.05 : diff.aiReaction) + dist / diff.aiSpeed;
+      const need = (retry ? 0.05 : diff.aiReaction) + dist / (diff.aiSpeed * (this.speedMul || 1));
       if (need > s.t) continue;
       const desc = s.v.y < 0 ? 0 : 0.6;
       const score = Math.abs(s.p.y - pref) * 2 + desc + s.t * 0.15;
@@ -177,7 +181,7 @@ export class Opponent {
     const [r0, r1] = this.diff.spread;
     for (let i = 0; i < 12; i++) {
       const ang = Math.random() * Math.PI * 2;
-      const r = rand(r0, r1) * spreadMul;
+      const r = rand(r0, r1) * spreadMul * (this.fieldMul || 1);
       const x = playerPos.x + Math.cos(ang) * r;
       const z = playerPos.z + Math.sin(ang) * r;
       if (Math.abs(x) < w / 2 - 0.25 && z > 0.45 && z < d - 0.25) return new THREE.Vector3(x, BALL_R, z);
@@ -186,7 +190,8 @@ export class Opponent {
   }
 
   /** Ütés végrehajtása: visszaadja az új sebességet. */
-  computeHit(ballPos, net, playerPos) {
+  computeHit(ballPos, net, playerPos, spin) {
+    spin.set(0, 0, 0);
     const p = this.plan;
     const { w, d } = this.court;
     const diff = this.diff;
@@ -194,7 +199,8 @@ export class Opponent {
     const err = Math.random() < diff.aiError;
 
     const overNet = (kind) => {
-      let target = this.pickTarget(playerPos);
+      const target = this.pickTarget(playerPos);
+      spin.set(kind === 'spike' ? 23 : 5, rand(-5, 5), 0);
       let T;
       if (kind === 'spike') {
         const speed = { easy: 6.5, normal: 8.5, hard: 11 }[this.diffKey] || 8.5;
@@ -211,10 +217,10 @@ export class Opponent {
         } else {
           // hálóba
           const tgt = new THREE.Vector3(ballPos.x + rand(-0.3, 0.3), netTop - rand(0.15, 0.5), 0.02);
-          return { v: solveShot(ballPos, tgt, Math.max(0.35, Math.abs(ballPos.z) / 5)), kind };
+          return { v: solveShot(ballPos, tgt, Math.max(0.35, Math.abs(ballPos.z) / 5), spin), kind };
         }
       }
-      const sol = solveOverNet(ballPos, target, T, netTop, kind === 'spike' ? 0.04 : 0.25);
+      const sol = solveOverNet(ballPos, target, T, netTop, kind === 'spike' ? 0.04 : 0.25, spin);
       return { v: sol.v, kind };
     };
 
@@ -275,9 +281,10 @@ export class Opponent {
         let target = this.pickTarget(playerPos, 1.1);
         if (err) target.z = this.court.d + rand(0.3, 0.9);
         const T = rand(this.diff.lobTime[0], this.diff.lobTime[1]) * 0.95;
+        ball.spin.set(12, rand(-5, 5), 0);
         let v;
-        if (err && Math.random() < 0.5) v = solveShot(ball.pos, new THREE.Vector3(ball.pos.x, net.top - 0.3, 0.02), 0.9);
-        else v = solveOverNet(ball.pos, target, T, net.top, 0.25).v;
+        if (err && Math.random() < 0.5) v = solveShot(ball.pos, new THREE.Vector3(ball.pos.x, net.top - 0.3, 0.02), 0.9, ball.spin);
+        else v = solveOverNet(ball.pos, target, T, net.top, 0.25, ball.spin).v;
         this.serveState = null;
         return { hit: v };
       }
@@ -295,9 +302,9 @@ export class Opponent {
     // mozgás
     const to = new THREE.Vector2().subVectors(this.target, this.pos);
     const dist = to.length();
-    const maxSpeed = this.diff ? this.diff.aiSpeed : 2.5;
+    const maxSpeed = (this.diff ? this.diff.aiSpeed : 2.5) * (this.speedMul || 1);
     const desired = dist > 0.02 ? to.multiplyScalar(Math.min(maxSpeed, dist * 6) / dist) : to.set(0, 0);
-    const acc = 14;
+    const acc = 14 * Math.sqrt(this.speedMul || 1);
     const dv = new THREE.Vector2().subVectors(desired, this.vel);
     const dvl = dv.length();
     if (dvl > acc * dt) dv.multiplyScalar((acc * dt) / dvl);

@@ -1,0 +1,43 @@
+// Run with Node 24+. Resolve the same local build as the browser import map.
+import { registerHooks } from 'node:module';
+import assert from 'node:assert/strict';
+registerHooks({ resolve(specifier, context, next) {
+  if (specifier === 'three') return { shortCircuit: true, url: new URL('../vendor/three/three.module.js', import.meta.url).href };
+  return next(specifier, context);
+} });
+const { Vector3 } = await import('three');
+const { BALL_R } = await import('../src/config.js');
+const { predictLanding, solveOverNet, stepBall, positionAt, collideNet } = await import('../src/physics.js');
+
+const start = new Vector3(0, 2.2, 3);
+const v = new Vector3(0, 2, -10);
+const straight = positionAt(start, v, 0.6);
+assert.ok(positionAt(start, v, 0.6, 1/240, new Vector3(-20, 0, 0)).y < straight.y - 0.08);
+assert.ok(positionAt(start, v, 0.6, 1/240, new Vector3(20, 0, 0)).y > straight.y + 0.08);
+assert.ok(positionAt(start, v, 0.6, 1/240, new Vector3(0, 20, 0)).x < -0.08);
+let maxError = 0;
+for (const d of [1.8, 3, 8]) {
+  for (const height of [1.8, 2.43]) {
+    const net = { top: height, bottom: height - 1, hw: d/2 + 0.5 };
+    for (const side of [-1, 1]) {
+      for (const rpm of [-30, 0, 30]) {
+        const from = new Vector3(0, 1.65, -side * d * 0.6);
+        const target = new Vector3(d * 0.25, BALL_R, side * d * 0.7);
+        const spin = new Vector3(rpm, 7, 0);
+        const shot = solveOverNet(from, target, 1.1, height, 0.12, spin);
+        const marker = predictLanding(from, shot.v, net, spin);
+        assert.ok(marker.landed && marker.cross.pos.y >= height + BALL_R);
+        assert.ok(marker.pos.distanceTo(target) < 0.025);
+        const live = from.clone(), vel = shot.v.clone();
+        for (let i=0; i<2000 && live.y > BALL_R; ++i) {
+          stepBall(live, vel, 1/480, spin);
+          collideNet(live, vel, net);
+        }
+        maxError = Math.max(maxError, Math.hypot(live.x-marker.pos.x, live.z-marker.pos.z));
+        assert.equal(spin.x, rpm);
+      }
+    }
+  }
+}
+assert.ok(maxError < 0.025);
+console.log('Midpoint, spin and 36 net shots passed. Max marker error (m)', maxError);

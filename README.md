@@ -1,49 +1,84 @@
 # Beach Cup • VR Volleyball
 
-A single-player beach volleyball game built with Three.js and WebXR. Play in a compatible headset with controllers or hand tracking, or on desktop with a mouse and keyboard.
+An English-language beach volleyball game for WebXR and desktop, built with Three.js. Take on five rivals, practice your timing or pass the headset around for a local serve contest.
 
-## Run locally
+## Start a game
 
-From the repository root, run `python3 -m http.server 8000` and open [localhost](http://localhost:8000). Assets, fonts and Three.js are local. No build step is needed.
+From the repository root, run `python3 -m http.server 8000` and open [localhost](http://localhost:8000). The game, fonts and Three.js are bundled locally. No build step or runtime package installation is required.
 
-For a headset, serve this directory over HTTPS. With a USB-connected development headset, you can also run `adb reverse tcp:8000 tcp:8000` and visit `http://localhost:8000` in the headset browser. The Pages workflow targets main and requires GitHub Actions as the Pages source.
+- **Headset** — Serve the project over HTTPS and open the page in a WebXR browser. With a USB-connected development headset, you can also use `adb reverse tcp:8000 tcp:8000` and visit `http://localhost:8000` in the headset browser. Select **Enter VR**.
+- **Desktop** — Use a current browser with WebGL 2 and hardware acceleration. Select **Play on desktop**. For a portable copy, run `python3 tools/standalone.py Beach-Cup.html`. This embeds the game in one HTML file with its assets and license notices.
+- **First rally** — Select **Practice → Guided Warm-up**. The four exercises teach passing, setting, serving and attacking with immediate feedback and retries.
 
-## Play safely
+Clear your play area, set your headset boundary and check the selected court before playing. Stay within your real boundary even if you miss a shot. The virtual court lines do not represent the boundary.
 
-Clear your play area, set your headset boundary and check the court size in Settings before playing. Auto uses the reported bounds when available and falls back to a 3.5 × 3 m half-court. Choose a smaller court if needed. Stay inside your boundary even if that means missing a shot.
+**Room scale** uses the reported play area when available. Auto falls back to a 3.5 × 3 m half-court. Choose a smaller size in Settings if needed. **Full court** uses a 16 × 8 m court and enables stick movement in VR. Use controllers for full-court movement. Hand tracking works best on a small court.
+
+## Choose a mode
 
 | Mode | Goal |
 | --- | --- |
-| Quick Match | Beat the CPU by two points. Choose 11, 15, 21 or 25 points and a single set or best of three. |
-| Serve Challenge | Take ten serves at changing targets. One strike per serve. Aim for 500 points. |
-| Target Training | Return 20 machine feeds in up to three touches each. |
-| Keep It Up | Keep the ball airborne for as many touches as possible. |
+| Beach Tour | Beat Rio, Skye, Kai, Blaze and Nova in matches to 5, 7, 9, 11 and 15 points. Win by two. Each rival plays differently and unlocks a ball design. |
+| Quick Match | Choose Easy, Normal or Hard, a points target of 11, 15, 21 or 25 and a single set or best of three. Win each set by two. |
+| Daily Targets | Take 10 serves at a repeatable sequence on Normal. A new course starts at midnight UTC. Finish on consecutive days to build a streak. |
+| Serve Party | Two to four players take turns on one device. Each player gets the same five targets. Bullseyes break a points tie. Equal bullseye counts share the win. |
+| Practice | Try the warm-up, take 10 serves in Serve Challenge, return 20 feeds in Target Training or count consecutive touches in Keep It Up. |
 
-Both target drills award 10 points in bounds, 30 inside the ring or 50 in the center. Only the highest applicable score counts. The on-target total includes bullseyes. Settings and records are saved in this browser on this origin.
+A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center. Only the highest applicable score counts. The on-target total includes bullseyes. Serve modes allow one strike per toss. Return machine feeds in up to three touches.
+
+**Beach Tour** awards a star for a win, one for winning with an ace and one for winning by three or more points. Accumulate all 15 stars across repeat victories. Select **Ball Locker** to equip a reward. Unfinished Tour matches save after each point. Return to the same rival and select **Continue** to resume. Settings, records and progress use local browser storage on the same origin. Clearing site data clears progress. Storage-restricted browsers may only keep progress for the current session.
+
+**Rally Review** is available from Pause after a completed point and from the match recap. Watch the last point or the rally with the most touches from above and from the side. Switch between 0.25×, 0.5× and 1× speed. The board keeps up to the last 24 seconds of each highlighted rally in memory. It uses ball and player positions without recording video or sound. Replays do not carry over to a saved match.
+
+## Controls
 
 | Action | VR | Desktop |
 | --- | --- | --- |
-| Move | Step within your boundary or enable stick movement | WASD, Shift to run |
+| Move | Step within your boundary or use a stick when enabled | WASD or arrow keys, left Shift to run |
 | Toss | Pull trigger or hold grip and release | E |
-| Strike | Swing one hand | Aim with mouse, left click |
+| Strike | Swing one hand | Aim with the mouse, left click |
 | Pass | Join hands at waist height | Space or right click |
 | Set | Raise both hands above your head | F |
-| Pause | A or X | Esc or M |
-| Recenter | Press thumbstick | Automatic at start |
+| Pause | A or X, or hold both pinches | Esc or M |
+| Recenter | Press a thumbstick | Automatic at start |
 | Menu | Point and trigger, pinch or touch | Click |
 
-Choose Sunset or Night in Settings. High graphics enable shadows and extra effects. Bloom runs only on desktop. For testing, use `?q=normal`, `?q=high`, `?time=night` or `?bloom=0`.
+On desktop, the reticle turns green in striking range. An arrow points toward the ball when it leaves the screen. The court map shows your position, the opponent, the ball and drill targets. If the browser declines mouse capture, move the cursor within the window to aim.
+
+**Settings → Comfort & Controls** adjusts the landing marker, effects, VR toss side, vibration, stick movement and speed, desktop map and mouse speed. Reduced effects also starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail. Bloom runs only on desktop.
 
 ## Verification
 
-Run `python tests/smoke.py` from the project root with Python Playwright and Chromium installed. It starts a temporary local server, controls the game clock and checks all four modes, scoring, restart, pause and persistence.
+Run the following checks from the repository root with Node 24+, Python 3, Playwright for Python and Chromium installed. IWER is only needed for the WebXR test.
 
-Before a Quest release, test the actual headset for frame timing, tracking loss, hand and controller switching, boundary handling, recentering, audio, haptics, and session exit and re-entry. This repository contains the WebXR game. Store packaging and device validation are separate steps.
+```sh
+node tests/physics.mjs
+node tests/daily.mjs
+python3 tests/smoke.py
+python3 tools/standalone.py Beach-Cup.html
+python3 tests/offline.py Beach-Cup.html
+npm install --prefix /tmp/beach-xr --ignore-scripts --no-audit --no-fund iwer@2.10.0
+python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
+```
+
+- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage.
+- The desktop checks step the game clock, combining simulated input, live ball physics and scripted outcomes to check the menus, modes, match progression, records and reloads. The offline test loads the packed HTML contents into Chromium with networking disabled.
+- The WebXR check uses an emulated Quest 3 profile. It renders one stereo frame and exercises controller selection, tossing, grip contact, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
+- For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day`, `?q=high&time=night` or `?bloom=0`.
+
+### Quest validation
+
+On the target headset, play a match and select **Pause → Frame Timing**. The report uses the most recent 1,800 active animation frame intervals for the current game. It shows average callback FPS, the 95th percentile and maximum interval in milliseconds, and sample duration. It excludes menus and pauses. Reset the samples to repeat a measurement. These figures measure browser callbacks, which can differ from headset compositor performance.
+
+Check both graphics modes, all lighting presets and both court sizes on the actual device. Verify tracking loss and recovery, controller and hand switching, boundary handling, recentering, audio, haptics, headset removal, session re-entry and comfort during extended play.
+
+This repository contains the WebXR game. Meta Store packaging, device validation and submission remain separate release steps. The GitHub Pages workflow targets `main` and requires GitHub Actions as the Pages source.
 
 ## Code and assets
 
 - `src/main.js` manages rendering, the launcher and XR sessions.
-- `src/game.js`, `physics.js`, `player.js`, `opponent.js` and `athlete.js` handle rules, motion and input.
+- `src/game.js`, `physics.js`, `player.js`, `opponent.js` and `athlete.js` handle rules, motion, input and opponents.
+- `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.
-- `src/config.js`, `ui.js` and `lobby.css` provide settings, menus and records.
+- `src/config.js`, `ui.js`, `timing.js`, `hud.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).

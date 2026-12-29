@@ -77,3 +77,17 @@ assert.equal(restrictStep(10, -0.02, 0.35, 9), -0.02);
 assert.equal(restrictStep(10, 0.02, 0.35, 9), 0);
 assert.ok(Math.abs(restrictStep(0.36, -0.2, 0.35, 9) + 0.01) < 1e-8);
 console.log('Locomotion bounds passed');
+
+const { FrameTiming } = await import('../src/timing.js');
+const timing = new FrameTiming();
+for (let i = 0; i <= 1800; i++) timing.tick(i * 1000 / 90, true);
+assert.ok(Math.abs(timing.report().fps - 90) < 0.001);
+timing.tick(20001, false);
+timing.tick(99000, true);
+timing.tick(99060, true);
+assert.equal(timing.report().longest, 60);
+assert.equal(timing.report().count, 1800);
+assert.ok(Math.abs(timing.report().p95 - 1000 / 90) < 0.001);
+timing.reset();
+assert.equal(timing.report(), null);
+console.log('Frame timing samples, pause and reset passed');

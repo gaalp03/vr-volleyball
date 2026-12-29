@@ -1,6 +1,7 @@
 // Játéklogika: menük, meccs szabályok, edzés, dekázás, fizika futtatás, ütközés a kezekkel
 import * as THREE from 'three';
 import { RallyTape, RallyReview } from './replay.js';
+import { FrameTiming } from './timing.js';
 import { Coach } from './coach.js';
 import { ServeParty, targetSequence, utcDay, dailyRecord, finishDaily, drillState } from './drills.js';
 import { Tour, TOUR, KITS, matchStats, starCount } from './tour.js';
@@ -31,6 +32,7 @@ export class Game {
     this.settings = loadSettings();
     this.best = loadBest();
     this.tape = new RallyTape();
+    this.timing = new FrameTiming();
     this.coach = new Coach(this);
     this.tour = new Tour();
     this.stage = null;
@@ -442,7 +444,10 @@ export class Game {
       action: (direction) => {
         s[key] = cycle(values, s[key], direction);
         saveSettings(s);
-        if (key === 'quality' || key === 'time') this.onGraphics?.(s);
+        if (key === 'quality' || key === 'time') {
+          this.onGraphics?.(s);
+          this.timing.reset();
+        }
         if (key === 'court' || key === 'net' || key === 'difficulty') {
           this.applyCourt();
           if (!this.xr) this.recenter();
@@ -561,6 +566,27 @@ export class Game {
     refresh();
   }
 
+  showTiming() {
+    const data = this.timing.report();
+    const mode = this.xr ? 'WebXR' : 'Desktop';
+    const rate = this.xrSession?.frameRate;
+    const profile = QUALITY[this.world.quality].label;
+    this.openPage({
+      id: 'timing', title: 'Frame Timing',
+      subtitle: `${mode}${rate ? ' • ' + rate + ' Hz' : ''}   •   ${profile}   •   ${TIMES[this.world.timeMode].label}`,
+      stats: data ? [
+        [data.fps.toFixed(1), 'Average FPS'], [data.p95.toFixed(1), 'P95 (ms)'],
+        [data.longest.toFixed(1), 'Peak (ms)'], [data.seconds.toFixed(1), 'Seconds'],
+      ] : undefined,
+      items: [
+        { label: data ? `${data.count} frame intervals sampled` : 'Resume play to collect frames', disabled: true },
+        { label: 'Reset Samples', action: () => { this.timing.reset(); this.showTiming(); } },
+        { label: 'Back', primary: true, action: () => this.showPause() },
+      ],
+      footer: 'Only active play counts • Results stay on this device',
+    });
+  }
+
   showPause() {
     this.openPage({
       id: 'pause',
@@ -570,6 +596,7 @@ export class Game {
         { label: 'Resume', primary: true, action: () => this.resume() },
         ...(this.xr ? [{ label: 'Recenter', action: () => { this.recenter(true); this.resume(); } }] : []),
         ...this.reviewOption(),
+        { label: 'Frame Timing', action: () => this.showTiming() },
         { label: 'Restart', action: () => this.restartMode() },
         { label: 'Settings', action: () => this.showSettings() },
         { label: 'Main Menu', action: () => this.showMain() },
@@ -609,6 +636,7 @@ export class Game {
   beginMode(mode) {
     this.mode = mode;
     this.tape.reset();
+    this.timing.reset();
     this.applyCourt();
     this.touchCooldown = this.contactIgnore = this.ignoreTimer = this.stuckTime = 0;
     this.matchOver = null;

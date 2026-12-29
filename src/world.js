@@ -598,6 +598,8 @@ export class World {
         o.updateMatrix();
         this.palmFronds.setMatrixAt(li++, o.matrix);
       }
+      // Coconuts are fixed to the trunk. Only the fronds move in the wind.
+      if (time !== 0) continue;
       for (let k = 0; k < 3; k++) {
         const a = p.yaw + k * 2.1;
         c.position.set(p.top.x + Math.cos(a) * 0.17, p.top.y - 0.2 - (k === 2 ? 0.08 : 0), p.top.z + Math.sin(a) * 0.17);
@@ -606,7 +608,7 @@ export class World {
       }
     }
     this.palmFronds.instanceMatrix.needsUpdate = true;
-    this.palmCocos.instanceMatrix.needsUpdate = true;
+    if (time === 0) this.palmCocos.instanceMatrix.needsUpdate = true;
   }
 
   buildGrass() {
@@ -655,6 +657,45 @@ export class World {
   }
 
   // ---------------------------------------------------------------- lelátók és közönség
+  makeSpectator(detailed) {
+    const personParts = [];
+    const addP = (geo, matrix, part, arm = 0) => {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      g.applyMatrix4(matrix);
+      const n = g.attributes.position.count;
+      g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
+      g.setAttribute('aArm', new THREE.Float32BufferAttribute(new Float32Array(n).fill(arm), 1));
+      personParts.push(g);
+    };
+    addP(new THREE.CylinderGeometry(0.075, 0.07, 0.5, detailed ? 6 : 4), mat(-0.1, 0.25, 0), 3);
+    addP(new THREE.CylinderGeometry(0.075, 0.07, 0.5, detailed ? 6 : 4), mat(0.1, 0.25, 0), 3);
+    addP(new THREE.CylinderGeometry(0.17, 0.2, 0.55, detailed ? 8 : 5), mat(0, 0.76, 0), 1);
+    addP(new THREE.SphereGeometry(0.115, detailed ? 10 : 6, detailed ? 8 : 4), mat(0, 1.17, 0), 0);
+    addP(new THREE.SphereGeometry(0.12, detailed ? 10 : 6, detailed ? 6 : 3, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(0, 1.19, -0.01), 2);
+    addP(new THREE.CylinderGeometry(0.05, 0.045, 0.56, detailed ? 6 : 4), mat(-0.235, 0.74, 0), 0, -1);
+    addP(new THREE.CylinderGeometry(0.05, 0.045, 0.56, detailed ? 6 : 4), mat(0.235, 0.74, 0), 0, 1);
+    const pg = new THREE.BufferGeometry();
+    {
+      let n = 0;
+      for (const g of personParts) n += g.attributes.position.count;
+      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), A = new Float32Array(n), B = new Float32Array(n);
+      let o = 0;
+      for (const g of personParts) {
+        const c = g.attributes.position.count;
+        P.set(g.attributes.position.array, o * 3);
+        N.set(g.attributes.normal.array, o * 3);
+        A.set(g.attributes.aPart.array, o);
+        B.set(g.attributes.aArm.array, o);
+        o += c;
+      }
+      pg.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      pg.setAttribute('normal', new THREE.BufferAttribute(N, 3));
+      pg.setAttribute('aPart', new THREE.BufferAttribute(A, 1));
+      pg.setAttribute('aArm', new THREE.BufferAttribute(B, 1));
+    }
+    return pg;
+  }
+
   buildStands() {
     const R = rng(17);
     const rows = 5, cols = 18;
@@ -693,41 +734,8 @@ export class World {
     this.scene.add(new THREE.Mesh(mergeGeos(banners), this.bannerMat));
 
     // közönség: egyetlen instancolt mesh, a mozgás (ugrálás, integetés) a GPU-n fut
-    const personParts = [];
-    const addP = (geo, matrix, part, arm = 0) => {
-      const g = geo.index ? geo.toNonIndexed() : geo;
-      g.applyMatrix4(matrix);
-      const n = g.attributes.position.count;
-      g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
-      g.setAttribute('aArm', new THREE.Float32BufferAttribute(new Float32Array(n).fill(arm), 1));
-      personParts.push(g);
-    };
-    addP(new THREE.CylinderGeometry(0.075, 0.07, 0.5, 6), mat(-0.1, 0.25, 0), 3);
-    addP(new THREE.CylinderGeometry(0.075, 0.07, 0.5, 6), mat(0.1, 0.25, 0), 3);
-    addP(new THREE.CylinderGeometry(0.17, 0.2, 0.55, 8), mat(0, 0.76, 0), 1);
-    addP(new THREE.SphereGeometry(0.115, 10, 8), mat(0, 1.17, 0), 0);
-    addP(new THREE.SphereGeometry(0.12, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), mat(0, 1.19, -0.01), 2);
-    addP(new THREE.CylinderGeometry(0.05, 0.045, 0.56, 6), mat(-0.235, 0.74, 0), 0, -1);
-    addP(new THREE.CylinderGeometry(0.05, 0.045, 0.56, 6), mat(0.235, 0.74, 0), 0, 1);
-    const pg = new THREE.BufferGeometry();
-    {
-      let n = 0;
-      for (const g of personParts) n += g.attributes.position.count;
-      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), A = new Float32Array(n), B = new Float32Array(n);
-      let o = 0;
-      for (const g of personParts) {
-        const c = g.attributes.position.count;
-        P.set(g.attributes.position.array, o * 3);
-        N.set(g.attributes.normal.array, o * 3);
-        A.set(g.attributes.aPart.array, o);
-        B.set(g.attributes.aArm.array, o);
-        o += c;
-      }
-      pg.setAttribute('position', new THREE.BufferAttribute(P, 3));
-      pg.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-      pg.setAttribute('aPart', new THREE.BufferAttribute(A, 1));
-      pg.setAttribute('aArm', new THREE.BufferAttribute(B, 1));
-    }
+    this.spectators = { high: this.makeSpectator(true), normal: this.makeSpectator(false) };
+    const pg = this.spectators[this.quality];
     const count = rows * cols * 2;
     const shirt = new Float32Array(count * 3), skin = new Float32Array(count * 3), par = new Float32Array(count * 4);
     const shirtCols = [0xe74c3c, 0xf1c40f, 0x3498db, 0xffffff, 0x2ecc71, 0xe67e22, 0x9b59b6, 0x1abc9c, 0xff6b9a, 0x222831, 0xff3b6b, 0x00b4d8];
@@ -744,7 +752,6 @@ export class World {
           const empty = R() < 0.12;
           const local = new THREE.Vector3(r * 0.9 + 0.55, 0.4 + r * 0.45 + 0.02, -6.1 + (i / (cols - 1)) * 12.2 + (R() - 0.5) * 0.25);
           o3.position.copy(local.applyMatrix4(G));
-          if (empty) o3.position.y = -50;
           o3.rotation.set(0, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (R() - 0.5) * 0.5, 0);
           o3.scale.setScalar(0.92 + R() * 0.16);
           o3.updateMatrix();
@@ -753,13 +760,19 @@ export class World {
           shirt.set([c.r, c.g, c.b], k * 3);
           skin.set(skins[Math.floor(R() * skins.length)], k * 3);
           par.set([R() * 6.28, R(), R() * 0.6 + 0.4, R() < 0.85 ? 0.55 + R() * 0.45 : 0.15], k * 4);
-          k++;
+          // Keep the random sequence identical but skip rendering empty seats.
+          if (!empty) k++;
         }
       }
     }
+    this.crowd.count = k;
     pg.setAttribute('iShirt', new THREE.InstancedBufferAttribute(shirt, 3));
     pg.setAttribute('iSkin', new THREE.InstancedBufferAttribute(skin, 3));
     pg.setAttribute('iPar', new THREE.InstancedBufferAttribute(par, 4));
+    // Both detail levels reference the same animation and color buffers.
+    for (const geometry of Object.values(this.spectators)) {
+      for (const key of ['iShirt', 'iSkin', 'iPar']) geometry.setAttribute(key, pg.attributes[key]);
+    }
     const U = this.crowdU;
     cm.onBeforeCompile = (sh) => {
       sh.uniforms.uTime = U.uTime;
@@ -1047,6 +1060,7 @@ export class World {
   setQuality(q) {
     this.quality = q;
     const high = q === 'high';
+    this.crowd.geometry = this.spectators[q];
     this.renderer.shadowMap.enabled = high;
     this.sun.castShadow = high;
     this.renderer.shadowMap.needsUpdate = true;

@@ -198,6 +198,7 @@ function onSessionEnded() {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.isPlaying()) game.pause();
+  if (document.hidden) game.timing.tick(0, false);
   audio.listener?.setMasterVolume(document.hidden ? 0 : 1);
 });
 
@@ -216,6 +217,7 @@ renderer.setAnimationLoop((t) => {
     last = null;
     return;
   }
+  game.timing.tick(t, game.isPlaying() && !document.hidden);
   if (last === null) last = t;
   const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
   last = t;

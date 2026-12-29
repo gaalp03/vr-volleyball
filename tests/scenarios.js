@@ -7,6 +7,13 @@
   check(g.court.w === 8 && g.court.d === 8 && g.input.head.z === 4, 'Full beach court');
   select('Quick Match');
   g.pause();
+  g.timing.tick(0, true);
+  g.timing.tick(10, true);
+  select('Frame Timing');
+  check(g.menu.page.stats[0][0] === '100.0', 'Timing menu');
+  select('Reset Samples');
+  check(g.timing.report() === null, 'Reset samples');
+  select('Back');
   select('Settings');
   check(!g.menu.items.some(item => item.label === 'Difficulty'), 'Pause locks match rules');
   select('Back');

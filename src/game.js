@@ -30,6 +30,7 @@ export class Game {
     this.phase = 'menu';
     this.time = 0;
     this.xr = false;
+    this.xrSession = null;
     this.playArea = null;
     this.touchCooldown = 0;
     this.touches = { player: 0, ai: 0 };
@@ -114,9 +115,10 @@ export class Game {
       this.rig.position.set(s.x, 0, s.z);
       this.rig.rotation.set(0, 0, 0);
       this.desktop.yaw = 0;
+      this.desktop.pitch = 0;
     }
     if (announce) {
-      this.toast.show('KÖZÉPRE ÁLLÍTVA', 'A pályád a játékteredhez igazodik', '#7fe3ff', 1.6);
+      this.toast.show('RECENTERED', 'Court aligned to your play area', '#7fe3ff', 1.6);
       this.audio.play('click');
     }
   }
@@ -148,7 +150,7 @@ export class Game {
     const fill = new THREE.Mesh(new THREE.CircleGeometry(0.85, 40), new THREE.MeshBasicMaterial({ color: 0xff3b6b, transparent: true, opacity: 0.25, depthWrite: false }));
     fill.rotation.x = -Math.PI / 2;
     tgt.add(fill);
-    const bull = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
+    const bull = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
     bull.rotation.x = -Math.PI / 2;
     bull.position.y = 0.001;
     tgt.add(bull);
@@ -168,7 +170,18 @@ export class Game {
     const h = this.input.head;
     const f = this.input.fwd;
     const m = this.menu.mesh;
-    const dist = this.xr ? 1.15 : 1.5;
+    if (!this.xr) {
+      // Keep every menu in view even after aiming at the floor or the sky.
+      this.desktop.pitch = 0;
+      this.desktop.update(0);
+      const distance = Math.max(1.14, 0.84 / this.camera.aspect);
+      this.camera.getWorldPosition(m.position);
+      this.camera.getWorldQuaternion(m.quaternion);
+      m.translateZ(-distance);
+      m.translateY(-0.02);
+      return;
+    }
+    const dist = 1.15;
     m.position.set(h.x + f.x * dist, clamp(h.y - 0.1, 1.0, 1.9), h.z + f.z * dist);
     m.lookAt(h.x, m.position.y, h.z);
   }
@@ -176,6 +189,7 @@ export class Game {
   openPage(page, push = false) {
     if (push && this.menu.page) this.menuStack.push(this.menu.page.id);
     this.menu.show(page);
+    this.scoreboard.mesh.visible = false;
     this.placeMenu();
     this.input.setLaser(true);
     if (!this.xr) this.desktop.unlock();
@@ -183,12 +197,14 @@ export class Game {
 
   closeMenu() {
     this.menu.hide();
+    this.scoreboard.mesh.visible = true;
     this.input.setLaser(false);
   }
 
   showMain() {
     this.mode = 'menu';
     this.phase = 'menu';
+    this.toast.mesh.visible = false;
     this.menuStack = [];
     this.ai.setVisible(true);
     this.machine.visible = false;
@@ -198,21 +214,22 @@ export class Game {
     this.ai.goHome();
     this.ai.serveState = null;
     const tip = this.xr
-      ? 'Állj a szobád közepére, nézz a háló felé.\nA pálya a valódi mozgásodhoz igazodik.'
-      : 'Asztali mód: egér + WASD. VR-ban az igazi!';
+      ? 'Clear your play area and face the net.\nStay inside your boundary.'
+      : 'WASD to move • Mouse to aim • Esc to pause';
     this.openPage({
       id: 'main',
-      title: 'VR RÖPLABDA',
+      title: 'VR VOLLEYBALL',
       subtitle: tip,
       items: [
-        { label: 'Meccs a gép ellen', primary: true, action: () => this.startMatch() },
-        { label: 'Edzés – labdagép', action: () => this.startTraining() },
-        { label: 'Dekázás (labdaemelgetés)', action: () => this.startKeepup() },
-        { label: 'Beállítások', action: () => this.showSettings() },
-        { label: 'Hogyan játssz?', action: () => this.showHelp() },
-        ...(this.xr ? [{ label: 'Középre állás', action: () => this.recenter(true) }] : []),
+        { label: 'Quick Match', primary: true, action: () => this.startMatch() },
+        { label: 'Serve Challenge', action: () => this.startChallenge() },
+        { label: 'Target Training', action: () => this.startTraining() },
+        { label: 'Keep It Up', action: () => this.startKeepup() },
+        { label: 'Settings', action: () => this.showSettings() },
+        { label: 'How to Play', action: () => this.showHelp() },
+        ...(this.xr ? [{ label: 'Recenter', action: () => this.recenter(true) }] : []),
       ],
-      footer: `Rekordok – edzés: ${this.best.training} pont · dekázás: ${this.best.keepup} · győzelmek: ${this.best.wins}`,
+      footer: `Serve ${this.best.challenge} · Training ${this.best.training} · Keep-ups ${this.best.keepup} · Wins ${this.best.wins}`,
     });
   }
 
@@ -221,7 +238,7 @@ export class Game {
     const courtLabel = () => {
       if (s.court !== 'auto') return COURT_PRESETS[s.court].label;
       const c = this.courtDims();
-      return this.playArea ? `Auto ${c.w.toFixed(1)}×${c.d.toFixed(1)} m` : 'Auto (közepes)';
+      return this.playArea ? `Auto ${c.w.toFixed(1)}×${c.d.toFixed(1)} m` : 'Auto (medium)';
     };
     const change = (fn) => (side) => {
       fn(side);
@@ -238,20 +255,20 @@ export class Game {
     };
     this.openPage({
       id: 'settings',
-      title: 'Beállítások',
-      subtitle: 'Kattints a sor bal/jobb felére a lapozáshoz',
+      title: 'Settings',
+      subtitle: 'Select the left or right side to change a setting',
       items: [
-        { label: 'Nehézség', value: DIFFICULTIES[s.difficulty].label, action: change((d) => { s.difficulty = cycle(Object.keys(DIFFICULTIES), s.difficulty, d); }) },
-        { label: 'Pálya', value: courtLabel(), action: change((d) => { s.court = cycle(Object.keys(COURT_PRESETS), s.court, d); }) },
-        { label: 'Háló', value: NET_HEIGHTS[s.net].label, action: change((d) => { s.net = cycle(Object.keys(NET_HEIGHTS), s.net, d); }) },
-        { label: 'Szett pontig', value: String(s.points), action: change((d) => { s.points = cycle(POINT_TARGETS, s.points, d); }) },
-        { label: 'Szettek', value: s.sets === 1 ? '1 szett' : '3-ból 2', action: change((d) => { s.sets = cycle(SET_COUNTS, s.sets, d); }) },
-        { label: 'Becsapódás jelző', value: s.marker ? 'BE' : 'KI', action: change(() => { s.marker = !s.marker; }) },
-        { label: 'Joystick mozgás', value: s.locomotion ? 'BE' : 'KI', action: change(() => { s.locomotion = !s.locomotion; }) },
-        { label: 'Hang', value: s.sound ? 'BE' : 'KI', action: change(() => { s.sound = !s.sound; }) },
-        { label: 'Grafika', value: s.quality === 'auto' ? `Auto · ${QUALITY[resolveQuality('auto')].label.split(' ')[0]}` : QUALITY[s.quality].label, action: gfx((d) => { s.quality = cycle(Object.keys(QUALITY), s.quality, d); }) },
-        { label: 'Napszak', value: TIMES[s.time].label, action: gfx((d) => { s.time = cycle(Object.keys(TIMES), s.time, d); }) },
-        { label: 'Vissza', primary: true, action: () => (this.phase === 'paused' ? this.showPause() : this.showMain()) },
+        { label: 'Difficulty', value: DIFFICULTIES[s.difficulty].label, action: change((d) => { s.difficulty = cycle(Object.keys(DIFFICULTIES), s.difficulty, d); }) },
+        { label: 'Court', value: courtLabel(), action: change((d) => { s.court = cycle(Object.keys(COURT_PRESETS), s.court, d); }) },
+        { label: 'Net height', value: NET_HEIGHTS[s.net].label, action: change((d) => { s.net = cycle(Object.keys(NET_HEIGHTS), s.net, d); }) },
+        { label: 'Points per set', value: String(s.points), action: change((d) => { s.points = cycle(POINT_TARGETS, s.points, d); }) },
+        { label: 'Sets', value: s.sets === 1 ? 'Single set' : 'Best of 3', action: change((d) => { s.sets = cycle(SET_COUNTS, s.sets, d); }) },
+        { label: 'Landing marker', value: s.marker ? 'On' : 'Off', action: change(() => { s.marker = !s.marker; }) },
+        { label: 'Stick movement', value: s.locomotion ? 'On' : 'Off', action: change(() => { s.locomotion = !s.locomotion; }) },
+        { label: 'Sound', value: s.sound ? 'On' : 'Off', action: change(() => { s.sound = !s.sound; }) },
+        { label: 'Graphics', value: s.quality === 'auto' ? `Auto · ${QUALITY[resolveQuality('auto')].label.split(' ')[0]}` : QUALITY[s.quality].label, action: gfx((d) => { s.quality = cycle(Object.keys(QUALITY), s.quality, d); }) },
+        { label: 'Time of day', value: TIMES[s.time].label, action: gfx((d) => { s.time = cycle(Object.keys(TIMES), s.time, d); }) },
+        { label: 'Back', primary: true, action: () => (this.phase === 'paused' ? this.showPause() : this.showMain()) },
       ],
     });
   }
@@ -259,16 +276,22 @@ export class Game {
   showHelp() {
     this.openPage({
       id: 'help',
-      title: 'Hogyan játssz?',
+      title: 'How to Play',
       subtitle: this.xr
-        ? 'Mozogj a valóságban a labda alá! Kezek = ütőfelület.\nAlás: két kezed összeérintve, deréktájon.\nFeladás: két kéz a fejed fölött. Leütés: lendítsd a kezed!'
-        : 'WASD mozgás, egér nézés. Szóköz/jobb klikk = alás,\nF = feladás, bal klikk = ütés oda, ahová nézel.\nE = adogatás feldobás, majd bal klikk. Esc = szünet.',
+        ? 'Move under the ball. Keep your hands together\nat waist height to pass or overhead to set.\nSwing one hand forward to spike.'
+        : 'Move with WASD. Aim with the mouse.\nSpace to pass, F to set, left click to spike.\nPress E to toss, then click to serve. Esc pauses.',
       items: [
-        { label: 'Adogatás: grip = fogd, engedd = dobd', disabled: true, action: () => {} },
-        { label: 'vagy ravasz = automatikus feldobás', disabled: true, action: () => {} },
-        { label: 'Max 3 érintés, aztán át a hálón!', disabled: true, action: () => {} },
-        { label: 'A/X gomb = szünet, kar lenyomás = középre', disabled: true, action: () => {} },
-        { label: 'Vissza', primary: true, action: () => this.showMain() },
+        ...(this.xr ? [
+        { label: 'Hold grip, then release to toss', disabled: true, action: () => {} },
+        { label: 'Or pull the trigger to auto-toss', disabled: true, action: () => {} },
+        { label: 'Return the ball in three touches', disabled: true, action: () => {} },
+        { label: 'A/X pauses • Press stick to recenter', disabled: true, action: () => {} },
+        ] : [
+          { label: 'Return the ball in three touches', disabled: true },
+          { label: 'Aim at the red ring in drills', disabled: true },
+          { label: 'Court +10 • Ring +30 • Center +50', disabled: true },
+        ]),
+        { label: 'Back', primary: true, action: () => this.showMain() },
       ],
     });
   }
@@ -276,14 +299,14 @@ export class Game {
   showPause() {
     this.openPage({
       id: 'pause',
-      title: 'Szünet',
-      subtitle: this.mode === 'match' ? `Te ${this.score.player} : ${this.score.ai} Gép` : '',
+      title: 'Paused',
+      subtitle: this.mode === 'match' ? `You ${this.score.player} : ${this.score.ai} CPU` : '',
       items: [
-        { label: 'Folytatás', primary: true, action: () => this.resume() },
-        ...(this.xr ? [{ label: 'Középre állás', action: () => { this.recenter(true); this.resume(); } }] : []),
-        { label: 'Újrakezdés', action: () => this.restartMode() },
-        { label: 'Beállítások', action: () => this.showSettings() },
-        { label: 'Kilépés a menübe', action: () => this.showMain() },
+        { label: 'Resume', primary: true, action: () => this.resume() },
+        ...(this.xr ? [{ label: 'Recenter', action: () => { this.recenter(true); this.resume(); } }] : []),
+        { label: 'Restart', action: () => this.restartMode() },
+        { label: 'Settings', action: () => this.showSettings() },
+        { label: 'Main Menu', action: () => this.showMain() },
       ],
     });
   }
@@ -308,7 +331,8 @@ export class Game {
   }
 
   restartMode() {
-    if (this.mode === 'training') this.startTraining();
+    if (this.mode === 'challenge') this.startChallenge();
+    else if (this.mode === 'training') this.startTraining();
     else if (this.mode === 'keepup') this.startKeepup();
     else this.startMatch();
   }
@@ -317,6 +341,11 @@ export class Game {
   beginMode(mode) {
     this.applyCourt();
     this.mode = mode;
+    this.matchOver = null;
+    this.setBreak = false;
+    this.rallyTime = 0;
+    this.target.visible = false;
+    this.ball.showMarker(null);
     this.closeMenu();
     this.audio.play('whistle', null, 0.5);
     this.touches = { player: 0, ai: 0 };
@@ -338,20 +367,34 @@ export class Game {
     this.score = { player: 0, ai: 0 };
     this.sets = { player: 0, ai: 0 };
     this.server = 'player';
-    this.toast.show('MECCS!', `${this.settings.points} pontig · ${DIFFICULTIES[this.settings.difficulty].label}`, '#ffd25a', 2);
+    this.toast.show('MATCH ON', `${this.settings.points} pts · ${DIFFICULTIES[this.settings.difficulty].label}`, '#ffd25a', 2);
     this.setupServe();
+  }
+
+  startChallenge() {
+    this.beginMode('challenge');
+    this.ai.setVisible(false);
+    this.machine.visible = false;
+    this.server = 'player';
+    this.train = { left: 10, score: 0, streak: 0, hits: 0, bullseyes: 0, inside: 0 };
+    this.nextAfterPoint();
+    this.toast.show('10 SERVES', 'Court +10   •   Ring +30   •   Center +50', '#ffd25a', 3);
+  }
+
+  get isDrill() {
+    return this.mode === 'training' || this.mode === 'challenge';
   }
 
   startTraining() {
     this.beginMode('training');
     this.ai.setVisible(false);
     this.machine.visible = true;
-    this.train = { left: 20, score: 0, wait: 1.5, streak: 0 };
+    this.train = { left: 20, score: 0, streak: 0 };
     this.phase = 'point';
     this.pointTimer = 1.5;
-    this.ball.pos.set(0, -5, 0);
+    this.ball.setVisible(false);
     this.ball.vel.set(0, 0, 0);
-    this.toast.show('EDZÉS', 'Üsd vissza a labdát – célozd a piros kört!', '#ff8fb0', 2.2);
+    this.toast.show('TRAINING', 'Return the ball into the red circle', '#ff8fb0', 2.2);
   }
 
   startKeepup() {
@@ -361,7 +404,7 @@ export class Game {
     this.target.visible = false;
     this.keep = { count: 0 };
     this.spawnKeepupBall();
-    this.toast.show('DEKÁZÁS', 'Tartsd a levegőben minél tovább!', '#9dffb0', 2);
+    this.toast.show('KEEP IT UP', 'Keep the ball in the air', '#9dffb0', 2);
   }
 
   spawnKeepupBall() {
@@ -607,7 +650,7 @@ export class Game {
         if (Math.abs(ball.vel.y) < 0.35) ball.vel.y = 0;
         if (allowRules && this.phase === 'rally' && landedNow) { this.onLand(); replan = false; }
         if (this.phase === 'serve' && this.serveStage === 'toss') {
-          this.toast.show('ÚJRA!', 'Dobd fel még egyszer', '#ffffff', 1.2);
+          this.toast.show('RETRY!', 'Toss the ball again', '#ffffff', 1.2);
           this.serveStage = 'float';
           return;
         }
@@ -738,15 +781,19 @@ export class Game {
       if (this.keep.count % 10 === 0) { this.audio.play('cheer', null, 0.4); this.cheer = true; }
       return;
     }
+    if (this.mode === 'challenge') {
+      this.trainResult(0, 'DOUBLE TOUCH');
+      return;
+    }
     if (this.mode === 'match' && this.servePending === 'player') {
-      this.endRally('ai', 'KÉTSZERI ÉRINTÉS', 'Adogatás után nem érhetsz újra a labdához');
+      this.endRally('ai', 'DOUBLE TOUCH', 'Only one touch on a serve');
       return;
     }
     this.touches.player++;
     this.lastToucher = 'player';
     if (this.touches.player > 3) {
-      if (this.mode === 'match') this.endRally('ai', 'NÉGY ÉRINTÉS!', 'Legfeljebb 3-szor érhetsz a labdához');
-      else this.trainResult(0, 'NÉGY ÉRINTÉS!');
+      if (this.mode === 'match') this.endRally('ai', 'FOUR TOUCHES', 'Three touches maximum');
+      else this.trainResult(0, 'FOUR TOUCHES');
       return;
     }
     this.applyAssist(null, false, info.kind);
@@ -865,13 +912,17 @@ export class Game {
     const toAI = prevZ > 0;
     const { w } = this.court;
     const sender = toAI ? 'player' : 'ai';
+    if (this.mode === 'challenge' && toAI) {
+      if (Math.abs(ball.pos.x) > w / 2 + BALL_R * 0.5) return this.trainResult(0, 'WIDE');
+      if (ball.pos.y < this.net.bottom) return this.trainResult(0, 'UNDER THE NET');
+    }
     if (this.mode === 'match' && this.lastToucher === sender) {
       if (Math.abs(ball.pos.x) > w / 2 + BALL_R * 0.5) {
-        this.endRally(sender === 'player' ? 'ai' : 'player', 'ANTENNÁN KÍVÜL!', sender === 'player' ? 'A labda az antennán kívül ment át' : 'A gép antennán kívül ütötte');
+        this.endRally(sender === 'player' ? 'ai' : 'player', 'WIDE', sender === 'player' ? 'Ball crossed outside the antenna' : 'CPU hit outside the antenna');
         return;
       }
       if (ball.pos.y < this.net.bottom) {
-        this.endRally(sender === 'player' ? 'ai' : 'player', 'HÁLÓ ALATT!', '');
+        this.endRally(sender === 'player' ? 'ai' : 'player', 'UNDER THE NET', '');
         return;
       }
     }
@@ -890,26 +941,26 @@ export class Game {
       this.keepupOver();
       return;
     }
-    if (this.mode === 'training') {
+    if (this.isDrill) {
       if (p.z < 0 && this.lastToucher === 'player') {
         const tp = this.target.position;
         const r = this.targetR;
         const dist = Math.hypot(p.x - tp.x, p.z - tp.z);
-        if (dist <= r) this.trainResult(dist < r * 0.35 ? 50 : 30, dist < r * 0.35 ? 'TELITALÁLAT!' : 'CÉLBA TALÁLT!');
-        else if (inside) this.trainResult(10, 'JÓ ÜTÉS!');
-        else this.trainResult(0, 'KINT');
-      } else this.trainResult(0, p.z > 0 ? 'ELMENT...' : 'KINT');
+        if (dist <= r) this.trainResult(dist < r * 0.35 ? 50 : 30, dist < r * 0.35 ? 'BULLSEYE!' : 'ON TARGET!');
+        else if (inside) this.trainResult(10, 'IN BOUNDS');
+        else this.trainResult(0, 'OUT');
+      } else this.trainResult(0, p.z > 0 ? 'MISSED' : 'OUT');
       return;
     }
     if (p.z >= 0) {
-      if (inside) this.endRally('ai', 'PONT A GÉPNEK', 'A labda a te térfeleden ért földet');
-      else if (this.lastToucher === 'ai') this.endRally('player', 'KINT!', 'A gép kiütötte – a tiéd a pont');
-      else this.endRally('ai', 'KINT!', 'Kiütötted a labdát');
+      if (inside) this.endRally('ai', 'CPU SCORES', 'Ball landed on your side');
+      else if (this.lastToucher === 'ai') this.endRally('player', 'OUT!', 'CPU hit it out');
+      else this.endRally('ai', 'OUT!', 'You hit it out');
     } else if (inside) {
       const ace = this.lastToucher === 'player' && this.touches.ai === 0 && this.servedThisRally === 'player' && !this.hadAiTouch;
-      this.endRally('player', ace ? 'ÁSZ!' : 'PONT!', ace ? 'Közvetlen pont adogatásból' : 'A labda leért a gép térfelén');
-    } else if (this.lastToucher === 'player') this.endRally('ai', 'KINT!', 'Kiütötted a labdát');
-    else this.endRally('player', 'KINT!', 'A gép kiütötte – a tiéd a pont');
+      this.endRally('player', ace ? 'ACE!' : 'YOUR POINT!', ace ? 'Untouched serve' : 'Ball landed on the other side');
+    } else if (this.lastToucher === 'player') this.endRally('ai', 'OUT!', 'You hit it out');
+    else this.endRally('player', 'OUT!', 'CPU hit it out');
   }
 
   endRally(winner, title, sub) {
@@ -953,6 +1004,7 @@ export class Game {
   launchMachineBall() {
     const { d } = this.court;
     const mouth = new THREE.Vector3(0, 1.15, -d + 0.4);
+    this.ball.setVisible(true);
     this.ball.pos.copy(mouth);
     this.ball.resetTrail();
     const tgt = this.ai.pickTarget(this.playerPos(), 0.9);
@@ -963,22 +1015,32 @@ export class Game {
     this.touches.player = 0;
     this.phase = 'rally';
     this.audio.play('hit', mouth, 0.6, 0.7);
-    // új célpont
-    const { w } = this.court;
+    this.rallyTime = 0;
+    this.placeTarget();
+    this.afterBallChange();
+  }
+
+  placeTarget() {
+    const { w, d } = this.court;
     this.targetR = { easy: 0.55, normal: 0.42, hard: 0.32 }[this.settings.difficulty];
     this.target.position.set(rand(-w / 2 + this.targetR + 0.1, w / 2 - this.targetR - 0.1), 0.011, -rand(Math.max(0.6, this.targetR + 0.4), d - this.targetR - 0.15));
     this.target.scale.set(this.targetR, 1, this.targetR);
     this.target.visible = true;
-    this.afterBallChange();
   }
 
   trainResult(points, title) {
     if (this.phase !== 'rally') return;
+    if (this.mode === 'challenge') {
+      if (points > 0) this.train.inside++;
+      if (points >= 30) this.train.hits++;
+      if (points === 50) this.train.bullseyes++;
+    }
+    this.ball.showMarker(null);
     this.train.score += points;
     this.train.streak = points > 0 ? this.train.streak + 1 : 0;
     this.phase = 'point';
     this.pointTimer = 1.4;
-    this.toast.show(title, points ? `+${points} pont` : '', points ? '#7dffa2' : '#ff8a7a', 1.3);
+    this.toast.show(title, points ? `+${points} pts` : '', points ? '#7dffa2' : '#ff8a7a', 1.3);
     if (points >= 30) {
       this.audio.play('cheer', null, 0.6);
       this.cheer = true;
@@ -994,7 +1056,7 @@ export class Game {
     if (rec) { this.best.keepup = c; saveBest(this.best); }
     this.audio.play(c >= 10 ? 'cheer' : 'groan', null, 0.5);
     if (rec && c >= 5) this.burstConfetti(new THREE.Vector3(this.input.head.x, this.input.head.y + 1.2, this.input.head.z - 1.3), 320);
-    this.showResult(rec ? 'ÚJ REKORD!' : 'Leesett!', `${c} érintés · rekord: ${this.best.keepup}`);
+    this.showResult(rec ? 'NEW BEST!' : 'Ball down!', `${c} touches · Best ${this.best.keepup}`);
   }
 
   showResult(title, subtitle) {
@@ -1003,8 +1065,8 @@ export class Game {
       title,
       subtitle,
       items: [
-        { label: 'Újra', primary: true, action: () => this.restartMode() },
-        { label: 'Főmenü', action: () => this.showMain() },
+        { label: 'Play Again', primary: true, action: () => this.restartMode() },
+        { label: 'Main Menu', action: () => this.showMain() },
       ],
     });
   }
@@ -1030,8 +1092,8 @@ export class Game {
         this.stuckTime = this.ball.vel.lengthSq() < 0.01 ? (this.stuckTime || 0) + dt : 0;
         if ((this.stuckTime > 3 || this.rallyTime > 240) && this.phase === 'rally') {
           this.stuckTime = 0;
-          if (this.mode === 'match') { this.phase = 'point'; this.pointTimer = 1; this.toast.show('ÚJRAJÁTSZÁS', '', '#ffffff', 1.2); }
-          else if (this.mode === 'training') this.trainResult(0, 'ÚJRA');
+          if (this.mode === 'match') { this.phase = 'point'; this.pointTimer = 1; this.toast.show('REPLAY', '', '#ffffff', 1.2); }
+          else if (this.isDrill) this.trainResult(0, 'RETRY');
           else this.keepupOver();
         }
         break;
@@ -1102,8 +1164,8 @@ export class Game {
     }
     this.servedThisRally = 'player';
     const hint = this.xr
-      ? 'ADOGATÁS: fogd meg (grip), dobd fel és üsd át!\nVagy ravasz = automatikus feldobás'
-      : 'ADOGATÁS: E = feldobás, majd bal klikk = ütés';
+      ? 'Grip to hold, release to toss, then swing\nOr pull the trigger to toss'
+      : 'E to toss • Left click to serve';
     this.hint = hint;
     if (this.serveStage === 'float') {
       const fp = this.floatPoint(new THREE.Vector3());
@@ -1162,17 +1224,24 @@ export class Game {
   }
 
   nextAfterPoint() {
-    if (this.mode === 'training') {
+    if (this.isDrill) {
+      const challenge = this.mode === 'challenge';
       if (this.train.left <= 0) {
-        const rec = this.train.score > this.best.training;
-        if (rec) { this.best.training = this.train.score; saveBest(this.best); }
+        const rec = this.train.score > this.best[this.mode];
+        if (rec) { this.best[this.mode] = this.train.score; saveBest(this.best); }
         this.phase = 'over';
         this.target.visible = false;
-        this.showResult(rec ? 'ÚJ REKORD!' : 'Edzés vége', `${this.train.score} pont · rekord: ${this.best.training}`);
+        const summary = `${this.train.score} pts · Best ${this.best[this.mode]}`;
+        const details = challenge
+          ? `\nIn bounds ${this.train.inside}/10 · On target ${this.train.hits} · Bullseyes ${this.train.bullseyes}` : '';
+        this.showResult(rec ? 'NEW BEST!' : 'Drill complete', summary + details);
         return;
       }
       this.train.left--;
-      this.launchMachineBall();
+      if (challenge) {
+        this.placeTarget();
+        this.setupServe();
+      } else this.launchMachineBall();
       return;
     }
     if (this.mode !== 'match') return;
@@ -1187,12 +1256,12 @@ export class Game {
         this.cheer = true;
         if (this.fx) { this.fx.fireworks(10, 1.2); this.burstConfetti(new THREE.Vector3(this.input.head.x, this.input.head.y + 1.5, this.input.head.z - 1.2), 420); }
       }
-      this.showResult(w === 'player' ? 'GYŐZTÉL!' : 'Vereség', `Szettek ${this.sets.player} : ${this.sets.ai} · utolsó szett ${this.score.player} : ${this.score.ai}`);
+      this.showResult(w === 'player' ? 'YOU WIN!' : 'CPU wins', `Sets ${this.sets.player} : ${this.sets.ai} · Last set ${this.score.player} : ${this.score.ai}`);
       return;
     }
     if (this.setBreak) {
       this.setBreak = false;
-      this.toast.show('SZETT VÉGE', `${this.score.player} : ${this.score.ai}`, '#ffd25a', 2.2);
+      this.toast.show('SET OVER', `${this.score.player} : ${this.score.ai}`, '#ffd25a', 2.2);
       if (this.fx && this.score.player > this.score.ai) this.fx.fireworks(5, 0.9);
       this.score = { player: 0, ai: 0 };
     }
@@ -1204,14 +1273,18 @@ export class Game {
     if (this.mode === 'match') {
       st = { kind: 'match', p: this.score.player, a: this.score.ai, ps: this.sets.player, as: this.sets.ai, target: this.settings.points, server: this.server };
       if (this.phase === 'serve' && this.server === 'player') st.hint = this.hint;
-      else if (this.phase === 'rally') st.hint = `Érintések: ${this.touches.player}/3`;
+      else if (this.phase === 'rally') st.hint = `Touches ${this.touches.player}/3`;
+    } else if (this.mode === 'challenge') {
+      st = { kind: 'other', title: `SERVE ${10 - this.train.left} / 10`,
+        big: `${this.train.score} pts`, small: `On target ${this.train.hits} · Best ${this.best.challenge}`,
+        hint: this.phase === 'serve' ? this.hint : 'Court +10   •   Ring +30   •   Center +50' };
     } else if (this.mode === 'training') {
-      st = { kind: 'other', title: 'EDZÉS', big: `${this.train.score} pont`, small: `Hátralévő labda: ${this.train.left} · rekord: ${this.best.training}` };
-      if (this.phase === 'rally') st.hint = `Érintések: ${this.touches.player}/3 – célozd a piros kört!`;
+      st = { kind: 'other', title: 'TRAINING', big: `${this.train.score} pts`, small: `Balls left ${this.train.left} · Best ${this.best.training}` };
+      if (this.phase === 'rally') st.hint = `Touches ${this.touches.player}/3 – Aim for the red circle`;
     } else if (this.mode === 'keepup') {
-      st = { kind: 'other', title: 'DEKÁZÁS', big: String(this.keep.count), small: `Rekord: ${this.best.keepup}` };
+      st = { kind: 'other', title: 'KEEP IT UP', big: String(this.keep.count), small: `Best ${this.best.keepup}` };
     } else {
-      st = { kind: 'other', title: 'VR RÖPLABDA', big: 'Strand Kupa', small: 'Válassz játékmódot a menüben', hint: this.xr ? 'Mozogj a valóságban – ez itt a te pályád!' : '' };
+      st = { kind: 'other', title: 'VR VOLLEYBALL', big: 'Beach Cup', small: 'Choose a game mode', hint: this.xr ? 'Stay within your play area' : '' };
     }
     this.scoreboard.set(st);
   }
@@ -1219,9 +1292,11 @@ export class Game {
   // ---------------------------------------------------------------- XR
   onXRStart(session) {
     this.xr = true;
+    this.xrSession = session;
     this.anchorLocal = null;
     // a ‘bounded-floor’ (őrkeret) méretéből automatikus pályaméret
     session.requestReferenceSpace('bounded-floor').then((space) => {
+      if (session !== this.xrSession) return;
       const pts = space.boundsGeometry;
       if (!pts || pts.length < 3) return;
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -1249,6 +1324,11 @@ export class Game {
 
   onXREnd() {
     this.xr = false;
+    this.xrSession = null;
+    this.playArea = null;
+    this.boundedSpace = null;
+    this.pendingAnchor = false;
+    this.applyCourt();
     this.camera.position.set(0, 1.65, 0);
     this.camera.quaternion.identity();
     this.rig.rotation.set(0, 0, 0);

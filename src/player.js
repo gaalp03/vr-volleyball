@@ -492,6 +492,7 @@ export class DesktopControls {
   update(dt) {
     if (!this.enabled) return;
     this.camera.rotation.set(this.pitch, this.yaw, 0);
+    if (!this.locked) return;
     const speed = (this.keys.ShiftLeft ? 4.5 : 3.0) * dt;
     const f = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     const r = new THREE.Vector3(-f.z, 0, f.x);

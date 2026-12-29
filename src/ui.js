@@ -92,8 +92,8 @@ export class MenuPanel {
     g.shadowColor = 'rgba(70, 190, 255, 0.55)';
     g.shadowBlur = 30;
     const bg = g.createLinearGradient(0, 0, 0, used);
-    bg.addColorStop(0, 'rgba(10, 22, 50, 0.93)');
-    bg.addColorStop(1, 'rgba(26, 10, 46, 0.93)');
+    bg.addColorStop(0, 'rgba(9, 18, 54, 0.98)');
+    bg.addColorStop(1, 'rgba(6, 9, 36, 0.98)');
     g.fillStyle = bg;
     roundRect(g, 20, 20, W - 40, used - 12, 52);
     g.fill();
@@ -135,7 +135,7 @@ export class MenuPanel {
     g.shadowColor = 'rgba(255, 160, 50, 0.95)';
     g.shadowBlur = 26;
     g.fillStyle = tg;
-    g.fillText(page.title, W / 2, 96);
+    g.fillText(page.title, W / 2, 96, W - 100);
     g.restore();
     const tw = Math.min(W * 0.7, g.measureText(page.title).width * 1.0 + 160);
     const lg = g.createLinearGradient(W / 2 - tw / 2, 0, W / 2 + tw / 2, 0);
@@ -147,7 +147,7 @@ export class MenuPanel {
     if (subLines.length) {
       g.fillStyle = '#cfe6ff';
       g.font = `500 36px ${FONT}`;
-      subLines.forEach((ln, i) => g.fillText(ln, W / 2, subTop + i * 42));
+      subLines.forEach((ln, i) => g.fillText(ln, W / 2, subTop + i * 42, W - 100));
     }
 
     // gombok
@@ -159,32 +159,32 @@ export class MenuPanel {
       let txt = '#eef7ff';
       if (it.disabled) {
         g.fillStyle = 'rgba(255,255,255,0.035)';
-        roundRect(g, x0, y, bw, bh, bh / 2);
+        roundRect(g, x0, y, bw, bh, 18);
         g.fill();
         txt = '#9fb4d0';
       } else if (hov) {
         const hg = g.createLinearGradient(x0, y, x0 + bw, y + bh);
-        hg.addColorStop(0, '#ffe066');
-        hg.addColorStop(1, '#ff8a3d');
+        hg.addColorStop(0, '#ffffff');
+        hg.addColorStop(1, '#65e6ff');
         g.shadowColor = 'rgba(255, 160, 60, 0.95)';
         g.shadowBlur = 28;
         g.fillStyle = hg;
-        roundRect(g, x0, y, bw, bh, bh / 2);
+        roundRect(g, x0, y, bw, bh, 18);
         g.fill();
         txt = '#1c0f2e';
       } else if (it.primary) {
         const pg = g.createLinearGradient(x0, y, x0 + bw, y + bh);
-        pg.addColorStop(0, 'rgba(24, 150, 255, 0.96)');
-        pg.addColorStop(1, 'rgba(130, 70, 255, 0.96)');
+        pg.addColorStop(0, '#ffdd56');
+        pg.addColorStop(1, '#ffb825');
         g.shadowColor = 'rgba(70, 150, 255, 0.8)';
         g.shadowBlur = 16;
         g.fillStyle = pg;
-        roundRect(g, x0, y, bw, bh, bh / 2);
+        roundRect(g, x0, y, bw, bh, 18);
         g.fill();
-        txt = '#ffffff';
+        txt = '#080e33';
       } else {
         g.fillStyle = 'rgba(255,255,255,0.075)';
-        roundRect(g, x0, y, bw, bh, bh / 2);
+        roundRect(g, x0, y, bw, bh, 18);
         g.fill();
         const sg = g.createLinearGradient(x0, 0, x0 + bw, 0);
         sg.addColorStop(0, 'rgba(62,232,255,0.75)');
@@ -219,14 +219,14 @@ export class MenuPanel {
         tri(vx - vw - 30, -1);
       } else {
         g.textAlign = 'center';
-        g.fillText(it.label, W / 2, cy);
+        g.fillText(it.label, W / 2, cy, bw - 48);
       }
     });
     if (page.footer) {
       g.textAlign = 'center';
       g.fillStyle = '#a9c3e6';
       g.font = `500 30px ${FONT}`;
-      g.fillText(page.footer, W / 2, this.top + n * this.rowH + 30);
+      g.fillText(page.footer, W / 2, this.top + n * this.rowH + 30, W - 100);
     }
     this.tex.needsUpdate = true;
   }
@@ -368,13 +368,13 @@ export class Scoreboard {
         g.fill();
         glowText(label, x, 62, `800 48px ${FONT}`, col, 12);
       };
-      team(222, 'TE', '#5fe0ff', 'rgba(20,110,200,0.55)');
-      team(802, 'GÉP', '#ff7a5c', 'rgba(200,50,30,0.55)');
+      team(222, 'YOU', '#5fe0ff', 'rgba(20,110,200,0.55)');
+      team(802, 'CPU', '#ff7a5c', 'rgba(200,50,30,0.55)');
       glowText(String(state.p), 222, 196, `900 180px ${FONT}`, '#ffffff', 22);
       glowText(String(state.a), 802, 196, `900 180px ${FONT}`, '#ffffff', 22);
-      glowText('SZETT', 512, 70, `800 40px ${FONT}`, '#ffd25a', 10);
+      glowText('SETS', 512, 70, `800 40px ${FONT}`, '#ffd25a', 10);
       glowText(`${state.ps} : ${state.as}`, 512, 135, `900 76px ${FONT}`, '#ffd25a', 16);
-      glowText(`${state.target} pontig`, 512, 205, `600 34px ${FONT}`, '#cfe6ff', 6);
+      glowText(`${state.target} pts`, 512, 205, `600 34px ${FONT}`, '#cfe6ff', 6);
       // adogató jelző
       ballIcon(g, state.server === 'player' ? 222 + 155 : 802 - 155, 196, 22);
     } else {
@@ -395,7 +395,7 @@ export class Scoreboard {
       const lines = state.hint.split('\n');
       lines.forEach((ln, i) => glowText(ln, 512, 330 + i * 40 - (lines.length - 1) * 20, `700 36px ${FONT}`, '#9dffc0', 8));
     } else {
-      glowText('★ STRAND KUPA ★', 512, 330, `800 34px ${FONT}`, '#ff9fd0', 8);
+      glowText('★ BEACH CUP ★', 512, 330, `800 34px ${FONT}`, '#ff9fd0', 8);
     }
     this.tex.needsUpdate = true;
   }

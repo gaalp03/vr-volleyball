@@ -7,23 +7,23 @@ export const GRAVITY = 9.81;
 export const DRAG_K = 0.028;
 
 export const COURT_PRESETS = {
-  auto:   { label: 'Automatikus (játéktér)', w: 3.5, d: 3.0 },
-  small:  { label: 'Kicsi szoba 2,5×2,5 m', w: 2.5, d: 2.5 },
-  medium: { label: 'Közepes 3,5×3 m', w: 3.5, d: 3.0 },
-  large:  { label: 'Nagy 4,5×4 m', w: 4.5, d: 4.0 },
-  full:   { label: 'Valódi pálya 9×9 m', w: 9.0, d: 9.0 },
+  auto:   { label: 'Auto (play area)', w: 3.5, d: 3.0 },
+  small:  { label: 'Small 2.5×2.5 m', w: 2.5, d: 2.5 },
+  medium: { label: 'Medium 3.5×3 m', w: 3.5, d: 3.0 },
+  large:  { label: 'Large 4.5×4 m', w: 4.5, d: 4.0 },
+  full:   { label: 'Full court 9×9 m', w: 9.0, d: 9.0 },
 };
 
 export const NET_HEIGHTS = {
-  low:      { label: 'Alacsony 1,80 m', h: 1.8 },
-  medium:   { label: 'Közepes 2,00 m', h: 2.0 },
-  women:    { label: 'Női 2,24 m', h: 2.24 },
-  official: { label: 'Férfi 2,43 m', h: 2.43 },
+  low:      { label: 'Low 1.80 m', h: 1.8 },
+  medium:   { label: 'Medium 2.00 m', h: 2.0 },
+  women:    { label: 'Women’s 2.24 m', h: 2.24 },
+  official: { label: 'Men’s 2.43 m', h: 2.43 },
 };
 
 export const DIFFICULTIES = {
   easy: {
-    label: 'Könnyű',
+    label: 'Easy',
     timeScale: 0.62,     // lassított idő – több időd van mozogni
     assist: 0.7,         // ütés-rásegítés (0..1)
     rescue: 0.95,        // esély, hogy a hálóba/rossz irányba menő ütést átsegíti a hálón
@@ -37,7 +37,7 @@ export const DIFFICULTIES = {
     lobTime: [1.5, 1.9],
   },
   normal: {
-    label: 'Közepes',
+    label: 'Normal',
     timeScale: 0.78,
     assist: 0.5,
     rescue: 0.75,
@@ -51,7 +51,7 @@ export const DIFFICULTIES = {
     lobTime: [1.25, 1.6],
   },
   hard: {
-    label: 'Nehéz',
+    label: 'Hard',
     timeScale: 0.93,
     assist: 0.25,
     rescue: 0.35,
@@ -67,14 +67,14 @@ export const DIFFICULTIES = {
 };
 
 export const QUALITY = {
-  auto: { label: 'Automatikus' },
-  high: { label: 'Magas (árnyék, bloom)' },
-  normal: { label: 'Alap (gyorsabb)' },
+  auto: { label: 'Auto' },
+  high: { label: 'High' },
+  normal: { label: 'Performance' },
 };
 
 export const TIMES = {
-  sunset: { label: 'Naplemente' },
-  night: { label: 'Éjszakai fények' },
+  sunset: { label: 'Sunset' },
+  night: { label: 'Night' },
 };
 
 /** Ha 'auto', a böngészőből tippeljük meg: Quest 3 / Pro / PC = magas, régebbi headsetek = alap. */
@@ -128,8 +128,8 @@ export function saveSettings(s) {
 }
 
 export function loadBest() {
-  try { return { training: 0, keepup: 0, wins: 0, ...JSON.parse(localStorage.getItem(BEST_KEY) || '{}') }; }
-  catch { return { training: 0, keepup: 0, wins: 0 }; }
+  try { return { challenge: 0, training: 0, keepup: 0, wins: 0, ...JSON.parse(localStorage.getItem(BEST_KEY) || '{}') }; }
+  catch { return { challenge: 0, training: 0, keepup: 0, wins: 0 }; }
 }
 
 export function saveBest(b) {

@@ -1,0 +1,42 @@
+"""Run with Playwright for Python and Chromium installed."""
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from shutil import which
+from playwright.sync_api import sync_playwright
+
+
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def smoke():
+    errors = []
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
+        page = browser.new_page(viewport={"width": 960, "height": 600})
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.goto(f"http://127.0.0.1:{server.server_port}/?q=normal&sky=128")
+        page.wait_for_function("!!window.__game")
+        page.click("header button")
+        assert page.locator("dialog").is_visible()
+        page.keyboard.press("Escape")
+        # Freeze the render loop and step the game clock deterministically.
+        page.evaluate("window.__game.renderer.setAnimationLoop(null)")
+        page.click("#desk-btn")
+        page.evaluate(Path("tests/scenarios.js").read_text())
+        page.click("#corner")
+        assert page.locator("#challenge").inner_text() == "340"
+        page.reload()
+        page.wait_for_function("!!window.__game")
+        assert page.locator("#challenge").inner_text() == "340"
+        assert not errors, errors
+        browser.close()
+        server.shutdown()
+        print("Desktop smoke tests passed")
+
+
+if __name__ == "__main__":
+    smoke()

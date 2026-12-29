@@ -171,7 +171,7 @@ function bannerTexture() {
     g.font = '900 72px system-ui, Arial, sans-serif';
     g.textBaseline = 'middle';
     g.textAlign = 'center';
-    const items = ['STRAND KUPA', '★', 'VR RÖPLABDA', '☀', 'BEACH SERIES', '★'];
+    const items = ['BEACH CUP', '★', 'VR VOLLEYBALL', '☀', 'BEACH SERIES', '★'];
     for (let i = 0; i < 6; i++) {
       g.fillStyle = i % 2 ? '#ffd25a' : '#ffffff';
       g.fillText(items[i], (i + 0.5) * (w / 6), h / 2 + 4);
@@ -202,9 +202,9 @@ function netBandTexture() {
     g.font = '900 40px system-ui, Arial, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText('STRAND KUPA', w * 0.25, h / 2 + 2);
+    g.fillText('BEACH CUP', w * 0.25, h / 2 + 2);
     g.fillStyle = '#e0342f';
-    g.fillText('VR RÖPLABDA', w * 0.75, h / 2 + 2);
+    g.fillText('VR VOLLEYBALL', w * 0.75, h / 2 + 2);
   });
   t.wrapS = THREE.RepeatWrapping;
   return t;
@@ -844,7 +844,7 @@ export class World {
     propMesh.receiveShadow = true;
     this.scene.add(propMesh);
     // neon felirat a báron
-    this.neonMat = new THREE.MeshBasicMaterial({ map: signTexture('STRAND BÁR', '#ff3bd4'), transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    this.neonMat = new THREE.MeshBasicMaterial({ map: signTexture('BEACH BAR', '#ff3bd4'), transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), this.neonMat);
     sign.position.set(bx, by + 2.45, bz - 1.33);
     sign.rotation.y = Math.PI;
@@ -1173,7 +1173,7 @@ export class World {
     return this.netInfo;
   }
 
-  /** Háló rezgése labda becsapódáskor. */
+  /** Net movement after impact. */
   hitNet(x, strength) {
     this.netAnim = Math.min(1, this.netAnim + strength * 0.12);
     this.netAnimX = x;

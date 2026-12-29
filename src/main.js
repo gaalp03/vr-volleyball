@@ -92,24 +92,25 @@ const status = document.getElementById('vr-status');
 const corner = document.getElementById('corner');
 let session = null;
 
-async function checkVR() {
-  if (!('xr' in navigator)) {
-    status.textContent = 'Ez a böngésző nem támogatja a WebXR-t. VR-hoz nyisd meg a Meta Quest (vagy más VR headset) böngészőjében, HTTPS-en.';
-    vrBtn.disabled = true;
-    return;
-  }
-  let ok = false;
-  try { ok = await navigator.xr.isSessionSupported('immersive-vr'); } catch { ok = false; }
-  if (!ok) {
-    status.textContent = window.isSecureContext
-      ? 'Nincs elérhető VR headset ezen az eszközön. Próbáld ki böngészőben, vagy nyisd meg a headset böngészőjében.'
-      : 'A VR-hoz HTTPS kapcsolat kell (vagy localhost).';
-    vrBtn.disabled = true;
-  } else {
-    status.textContent = 'VR headset észlelve – mehet!';
-    status.classList.add('ok');
+function refreshRecords() {
+  for (const key of ['wins', 'challenge', 'training', 'keepup']) {
+    document.getElementById(key).textContent = game.best[key];
   }
 }
+
+async function checkVR() {
+  let supported = false;
+  try { supported = await navigator.xr?.isSessionSupported('immersive-vr'); }
+  catch { /* The browser may block XR access. */ }
+  vrBtn.disabled = !supported;
+  status.classList.toggle('ok', !!supported);
+  status.textContent = supported
+    ? 'VR ready. Clear your play area and check your boundary.'
+    : window.isSecureContext ? 'For VR, open this page in your headset browser.'
+      : 'Open this page over HTTPS to play in VR.';
+}
+deskBtn.disabled = false;
+refreshRecords();
 checkVR();
 
 vrBtn.addEventListener('click', async () => {
@@ -121,7 +122,7 @@ vrBtn.addEventListener('click', async () => {
     });
     await onSessionStarted(s);
   } catch (err) {
-    status.textContent = `Nem sikerült elindítani a VR-t: ${err.message || err}`;
+    status.textContent = `Could not start VR: ${err.message || err}`;
   }
 });
 
@@ -130,13 +131,19 @@ deskBtn.addEventListener('click', () => {
   overlay.classList.add('hidden');
   corner.classList.remove('hidden');
   desktop.enabled = true;
+  desktop.pitch = 0;
+  desktop.yaw = 0;
   game.recenter(false);
+  desktop.update(0);
+  input.update(0.016, false, game.settings);
   game.showMain();
 });
 
 corner.addEventListener('click', () => {
   desktop.enabled = false;
   desktop.unlock();
+  game.showMain();
+  refreshRecords();
   overlay.classList.remove('hidden');
   corner.classList.add('hidden');
 });
@@ -153,13 +160,14 @@ async function onSessionStarted(s) {
   desktop.unlock();
   overlay.classList.add('hidden');
   corner.classList.add('hidden');
-  vrBtn.textContent = 'Kilépés a VR-ból';
+  vrBtn.textContent = 'Exit VR';
   game.onXRStart(s);
 }
 
 function onSessionEnded() {
   session = null;
-  vrBtn.textContent = 'VR indítása';
+  vrBtn.textContent = 'Enter VR';
+  refreshRecords();
   overlay.classList.remove('hidden');
   game.onXREnd();
 }
@@ -168,9 +176,14 @@ document.addEventListener('pointerlockchange', () => {
   document.getElementById('crosshair').classList.toggle('hidden', document.pointerLockElement !== renderer.domElement);
 });
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && game.isPlaying()) game.pause();
+});
+
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
+  if (!game.xr && game.menu.visible) game.placeMenu();
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) composer.setSize(window.innerWidth, window.innerHeight);
 });
@@ -178,6 +191,10 @@ window.addEventListener('resize', () => {
 // ------------------------------------------------------------------ fő ciklus
 let last = null;
 renderer.setAnimationLoop((t) => {
+  if (!renderer.xr.isPresenting && !desktop.enabled) {
+    last = null;
+    return;
+  }
   if (last === null) last = t;
   const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
   last = t;

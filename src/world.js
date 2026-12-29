@@ -2,7 +2,7 @@
 // HDR égbolt + környezeti fény, tükröződő tenger hullámtöréssel, homokdűnék, pálmák,
 // lelátók animált közönséggel, reflektorok, fényfüzérek, fáklyák, sirályok, hajók – és a pálya.
 import * as THREE from 'three';
-import { Sky, SUN_DIR } from './sky.js';
+import { Sky, SUN_DIR, DAY_DIR } from './sky.js';
 import { Billboards } from './glow.js';
 import {
   rng, makeFbm, makeNoise2, pixelTex, canvasTex, normalMapFromHeight, mergeGeos, mat,
@@ -39,6 +39,15 @@ function axis(ranges) {
 
 // napszak beállítások (lineáris színek)
 const TOD = {
+  day: {
+    exposure: 0.88, env: 0.9,
+    sun: [1, 0.93, 0.81], sunI: 3.3, elev: 0.94,
+    hemiSky: [0.46, 0.74, 1.0], hemiGround: [0.9, 0.69, 0.46], hemiI: 0.45,
+    fog: [0.58, 0.91, 1.12], fogD: 0.0032,
+    lamps: 0, cones: 0, pools: 0, flames: 0,
+    deep: [0.002, 0.064, 0.22], shallow: [0.014, 0.65, 0.61], glint: [18, 19, 20], foam: [1.4, 1.65, 1.7],
+    island: [0.08, 0.23, 0.27], birds: true, screen: 1.0,
+  },
   sunset: {
     exposure: 0.92, env: 1.0,
     sun: [1.0, 0.6, 0.34], sunI: 3.1, elev: 0.38,
@@ -183,7 +192,7 @@ function netTexture() {
   const t = canvasTex(256, 256, (g, w, h) => {
     g.clearRect(0, 0, w, h);
     g.strokeStyle = '#202020';
-    g.lineWidth = 3;
+    g.lineWidth = 2.4;
     const step = 32;
     for (let x = 0; x <= w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
     for (let y = 0; y <= h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
@@ -279,7 +288,7 @@ void main() {
   float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);
   float depth = uWater - groundH(p);
   vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 2.3, depth));
-  vec3 col = mix(body, refl, F);
+  vec3 col = mix(body, refl, F * (uShallow.g > 0.5 ? 0.48 : 1.0));
   float sd = max(dot(R, uSunDir), 0.0);
   col += uSunCol * (pow(sd, 1400.0) * 1.2 + pow(sd, 160.0) * 0.05);
   // part menti hab és befutó hullámvonalak
@@ -1059,7 +1068,7 @@ export class World {
     this.scene.environmentIntensity = T.env;
     this.renderer.toneMappingExposure = T.exposure;
     // főfény: naplementekor a nap felől (kicsit magasabbról), éjjel a reflektorok felől
-    const dir = night
+    const dir = mode === 'day' ? DAY_DIR : night
       ? new THREE.Vector3(-0.35, 1.0, 0.55).normalize()
       : new THREE.Vector3(SUN_DIR.x, 0, SUN_DIR.z).normalize().multiplyScalar(Math.cos(T.elev)).setY(Math.sin(T.elev));
     this.sun.position.copy(dir).multiplyScalar(70);
@@ -1107,7 +1116,8 @@ export class World {
         line: new THREE.MeshStandardMaterial({ color: 0x1565ff, roughness: 0.35, emissive: 0x0a2a80, emissiveIntensity: 0.25 }),
         metal: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.85 }),
         pads: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }),
-        net: new THREE.MeshStandardMaterial({ map: netTexture(), color: 0x2a2a2a, alphaTest: 0.35, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.85 }),
+        net: new THREE.MeshStandardMaterial({ map: netTexture(), color: 0x8597bc, alphaTest: 0.025, transparent: true, opacity: 0.48,
+          depthWrite: false, side: THREE.DoubleSide, roughness: 0.85 }),
         band: new THREE.MeshStandardMaterial({ map: netBandTexture(), roughness: 0.6 }),
         antenna: new THREE.MeshStandardMaterial({ map: stripeTexture('#ffffff', '#e01e1e', 18), roughness: 0.4, emissive: 0x330000 }),
         rope: new THREE.LineBasicMaterial({ color: 0xd8d8d8 }),
@@ -1150,6 +1160,8 @@ export class World {
     this.netMesh = new THREE.Mesh(netGeo, M.net);
     this.netMesh.position.set(0, netH - netDepth / 2, 0);
     this.netMesh.castShadow = true;
+    this.netMesh.renderOrder = 3;
+    M.net.forceSinglePass = true;
     this.netBase = netGeo.attributes.position.array.slice();
     g.add(this.netMesh);
     M.band.map.repeat.set(Math.max(1, Math.round((2 * hw) / 3)), 1);

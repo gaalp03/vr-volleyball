@@ -66,3 +66,14 @@ h3{margin:18px 0 6px;color:#ffcb33}
   #vr-status{margin-top:8px}
   .courts{margin-bottom:10px}
 }
+#hud{position:fixed;inset:0;pointer-events:none}
+#hud aside,#hint{position:absolute;background:#060d28e8;color:#fff;border:1px solid #e6ecff50;border-radius:12px;box-shadow:0 6px 24px #0e09232b}
+#hud aside{top:18px;left:18px;padding:12px 18px;border-left:4px solid #ffcc32}
+#caption{font:bold 11px/1.2 Arial;letter-spacing:1.6px;text-transform:uppercase;color:#ffdd5f}
+#score{font-size:clamp(20px,3.8vh,34px);white-space:pre}
+#hint{white-space:pre;left:50%;bottom:22px;transform:translateX(-50%);padding:11px 20px;font:bold 14px Arial}
+#hint:empty{display:none}
+#radar{position:absolute;bottom:22px;left:18px;width:clamp(68px,12vh,118px);background:#060d28d9;border:1px solid #ffffff60;border-radius:12px}
+#direction{position:absolute;top:50%;left:50%;font:bold 36px Arial;color:#ffce32;text-shadow:0 1px 5px #19142a}
+#crosshair.ready{box-shadow:0 0 0 6px #0004,0 0 0 9px #57ffce,0 0 18px black}
+@media(max-width:580px){#hint{font-size:11px;bottom:8px;padding:8px}#radar{bottom:52px;left:8px}#hud aside{left:8px;top:8px}}

@@ -5,6 +5,7 @@ import { GLSL_NOISE } from './util.js';
 
 // A látható nap (a vízen tükröződik) alacsonyan, a fény iránya kicsit magasabban, hogy a pálya jól látsszon.
 export const SUN_DIR = new THREE.Vector3(0.95, 0.14, -1).normalize();
+export const DAY_DIR = new THREE.Vector3(0.52, 1.0, -0.5).normalize();
 export const MOON_DIR = new THREE.Vector3(-0.42, 0.34, -1).normalize();
 
 const vertexShader = /* glsl */`
@@ -18,11 +19,30 @@ const fragmentShader = /* glsl */`
 precision highp float;
 uniform vec3 uSun;
 uniform float uNight;
+uniform float uDay;
 varying vec3 vDir;
 ${GLSL_NOISE}
 float fbm(vec2 p){ float s = 0.0, a = 0.5; mat2 r = mat2(0.8, -0.6, 0.6, 0.8);
   for (int i = 0; i < 7; i++) { s += a * vnoise(p); p = r * p * 2.03 + 17.1; a *= 0.5; } return s; }
 float fbm3(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise3(p); p = p * 2.07 + 11.3; a *= 0.5; } return s; }
+
+// Two layers of cumulus. This runs once when baking the environment.
+vec3 daylight(vec3 d) {
+  float h = max(0.0, d.y);
+  float glare = max(0.0, dot(d, normalize(uSun)));
+  vec3 horizon = vec3(0.24, 0.82, 1.48);
+  vec3 zenith = vec3(0.022, 0.145, 0.55);
+  vec3 col = mix(horizon, zenith, pow(smoothstep(0.0, 0.92, h), 0.36));
+  col += vec3(1.0, 0.87, 0.69) * (0.25 * pow(glare, 7.0) + 2.8 * pow(glare, 230.0));
+  vec2 uv = d.xz / (h + 0.045);
+  float mass = fbm(uv * 0.61 + vec2(0.5, 2.6)) + 0.15 * fbm(uv * 2.4);
+  float cover = smoothstep(0.63, 0.81, mass) * smoothstep(0.012, 0.1, h);
+  float edge = fbm(uv * 0.61 + vec2(0.54, 2.55)) + 0.15 * fbm(uv * 2.4 + 0.15);
+  float light = clamp(0.51 + (mass - edge) * 6.0 + glare * 0.25, 0.0, 1.0);
+  vec3 cloud = mix(vec3(0.46, 0.71, 0.98), vec3(2.4, 2.3, 2.2), light);
+  col = mix(col, cloud, cover * (1.0 - pow(glare, 60.0)));
+  return col + vec3(35.0, 30.0, 24.0) * smoothstep(0.9997, 0.99992, glare);
+}
 
 // ---- naplemente
 vec3 sunsetBase(vec3 d, vec3 sun) {
@@ -146,11 +166,11 @@ void main() {
   vec3 d = normalize(vDir);
   vec3 col;
   if (d.y >= 0.0) {
-    col = uNight > 0.5 ? night(d) : sunset(d);
+    col = uNight > 0.5 ? night(d) : (uDay > 0.5 ? daylight(d) : sunset(d));
   } else {
     // a horizont alatt: a távoli tenger párája, lejjebb homok (környezeti fény alulról)
     vec3 dh = normalize(vec3(d.x, 0.0005, d.z));
-    vec3 hz = uNight > 0.5 ? nightBase(dh) : sunsetBase(dh, normalize(uSun));
+    vec3 hz = uNight > 0.5 ? nightBase(dh) : (uDay > 0.5 ? daylight(dh) : sunsetBase(dh, normalize(uSun)));
     vec3 ground = uNight > 0.5 ? vec3(0.018, 0.016, 0.015) : vec3(0.38, 0.24, 0.15);
     col = mix(hz, ground, smoothstep(0.0, 0.12, -d.y));
   }
@@ -162,7 +182,7 @@ export class Sky {
     this.renderer = renderer;
     this.size = size;
     this.material = new THREE.ShaderMaterial({
-      uniforms: { uSun: { value: SUN_DIR.clone() }, uNight: { value: 0 } },
+      uniforms: { uSun: { value: SUN_DIR.clone() }, uNight: { value: 0 }, uDay: { value: 0 } },
       vertexShader,
       fragmentShader,
       side: THREE.BackSide,
@@ -181,8 +201,9 @@ export class Sky {
   bake(mode) {
     const r = this.renderer;
     const night = mode === 'night';
-    this.material.uniforms.uSun.value.copy(night ? MOON_DIR : SUN_DIR);
+    this.material.uniforms.uSun.value.copy(night ? MOON_DIR : mode === 'day' ? DAY_DIR : SUN_DIR);
     this.material.uniforms.uNight.value = night ? 1 : 0;
+    this.material.uniforms.uDay.value = mode === 'day' ? 1 : 0;
     if (!this.cubeRT || this.cubeRT.width !== this.size) {
       if (this.cubeRT) this.cubeRT.dispose();
       this.cubeRT = new THREE.WebGLCubeRenderTarget(this.size, {

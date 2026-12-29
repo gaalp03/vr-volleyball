@@ -107,8 +107,12 @@ export class Game {
     this.ai.setup(c, this.diff, this.rival);
     // eredményjelző a túloldalon, a távolsághoz méretezve
     const sc = clamp((c.d * 1.5 + 0.9) / 4.2, 0.85, 2.6);
-    this.scoreboard.place(0, c.netH + 1.3, -c.d - 0.9, sc);
-    this.toast.mesh.position.set(0, c.netH + 0.62, -0.25);
+    // Clear the top tape from the starting position even on a full court.
+    const eye = 1.58;
+    const skyline = eye + (c.netH + 0.04 - eye) * (c.d * 1.5 + 0.9) / (c.d * 0.5);
+    this.scoreboard.place(0, skyline + 0.59 * sc, -c.d - 0.9, sc);
+    this.toast.mesh.position.set(0, 1.65 + 0.22 * (c.d * 0.5 + 0.45), -0.45);
+    this.toast.size = clamp((c.d * 0.5 + 0.45) * 0.44, 0.6, 1.5);
     // labdagép
     this.machine.position.set(0, 0, -c.d + 0.15);
   }
@@ -170,17 +174,32 @@ export class Game {
     this.machine = m;
 
     const tgt = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 40), new THREE.MeshBasicMaterial({ color: 0xff3b6b, transparent: true, opacity: 0.9, depthWrite: false }));
-    ring.rotation.x = -Math.PI / 2;
-    tgt.add(ring);
-    const fill = new THREE.Mesh(new THREE.CircleGeometry(0.85, 40), new THREE.MeshBasicMaterial({ color: 0xff3b6b, transparent: true, opacity: 0.25, depthWrite: false }));
-    fill.rotation.x = -Math.PI / 2;
-    tgt.add(fill);
-    const bull = new THREE.Mesh(new THREE.CircleGeometry(0.35, 24), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.6, depthWrite: false }));
-    bull.rotation.x = -Math.PI / 2;
-    bull.position.y = 0.001;
-    tgt.add(bull);
-    tgt.position.y = 0.011;
+    const decal = document.createElement('canvas');
+    decal.width = decal.height = 512;
+    const ctx = decal.getContext('2d');
+    ctx.translate(256, 256);
+    // Radii match the scoring thresholds exactly.
+    for (const [radius, color] of [[1, '#fff'], [0.95, '#e90644'], [0.81, '#50132bc0'],
+      [0.35, '#fff'], [0.295, '#ffc51c'], [0.09, '#3e1530']]) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 256, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(-6, 148, 12, 103);
+      ctx.rotate(Math.PI / 2);
+    }
+    const map = new THREE.CanvasTexture(decal);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({
+      map, transparent: true, depthWrite: false, toneMapped: false,
+    }));
+    face.rotation.x = -Math.PI / 2;
+    face.renderOrder = 1;
+    tgt.add(face);
     tgt.visible = false;
     this.scene.add(tgt);
     this.target = tgt;
@@ -216,6 +235,7 @@ export class Game {
     if (push && this.menu.page) this.menuStack.push(this.menu.page.id);
     this.menu.show(page);
     this.scoreboard.mesh.visible = false;
+    this.toast.mesh.visible = false;
     this.placeMenu();
     this.input.setLaser(true);
     if (!this.xr) this.desktop.unlock();
@@ -613,7 +633,7 @@ export class Game {
     this.target.visible = false;
     this.keep = { count: 0 };
     this.spawnKeepupBall();
-    this.toast.show('KEEP IT UP', 'Keep the ball in the air', '#9dffb0', 2);
+
   }
 
   spawnKeepupBall() {
@@ -654,7 +674,9 @@ export class Game {
   floatPoint(out) {
     const h = this.input.head;
     const f = this.input.fwd;
-    return out.set(h.x + f.x * 0.45, Math.max(0.9, h.y - 0.3), h.z + f.z * 0.45);
+    const offset = this.xr ? 0 : this.target.visible && this.target.position.x > h.x ? -0.19 : 0.19;
+    return out.set(h.x + f.x * 0.45, Math.max(0.9, h.y - 0.3), h.z + f.z * 0.45)
+      .addScaledVector(this.input.right, offset);
   }
 
   onSelect(h) {
@@ -673,6 +695,7 @@ export class Game {
     this.ball.vel.set(0, 4.3, 0).addScaledVector(this.input.fwd, 0.15);
     this.ball.spin.set(0, 0, 0);
     this.serveStage = 'toss';
+    this.toast.mesh.visible = false;
     this.audio.play('whoosh', this.ball.pos, 0.5);
   }
 
@@ -688,6 +711,7 @@ export class Game {
       if (v.y < 1.2) v.y = Math.max(v.y, 2.8); // ha csak elengedi, akkor is kicsit feldobjuk
       this.ball.vel.copy(v);
       this.serveStage = 'toss';
+      this.toast.mesh.visible = false;
       this.heldBy = null;
       this.ignoreHand = h;
       this.ignoreTimer = 0.35;
@@ -710,20 +734,23 @@ export class Game {
     if (this.isPlaying()) this.desktop.lock();
   }
 
+  desktopReach(reach) {
+    const h = this.input.head, p = this.ball.pos;
+    const dy = Math.min(Math.abs(p.y - h.y), Math.abs(p.y - h.y + 0.45));
+    return p.z >= -BALL_R && p.y <= h.y + 1.1 &&
+      (p.x - h.x) ** 2 + dy ** 2 + (p.z - h.z) ** 2 <= reach * reach;
+  }
+
   desktopHit(kind) {
     if (this.xr) return;
     const inServe = this.phase === 'serve' && this.serveStage === 'toss';
     if (this.phase !== 'rally' && !inServe) return;
     const head = this.input.head;
-    const chest = head.clone().add(new THREE.Vector3(0, -0.45, 0));
-    const reach = kind === 'attack' ? 1.45 : 1.35;
-    const dist = Math.min(this.ball.pos.distanceTo(chest), this.ball.pos.distanceTo(head));
-    if (dist > reach || this.ball.pos.y > head.y + 1.1) {
+    if (!this.desktopReach(kind === 'attack' ? 1.45 : 1.35)) {
       this.audio.play('whoosh', null, 0.4);
       return;
     }
     const p = this.ball.pos;
-    if (p.z < -BALL_R) return;
     let v;
     this.ball.spin.set(0, 0, 0);
     if (kind === 'attack' || inServe) {
@@ -996,6 +1023,7 @@ export class Game {
     if (this.phase === 'serve' && (this.serveStage === 'float' || this.serveStage === 'toss')) {
       // adogatás!
       this.phase = 'rally';
+      this.toast.mesh.visible = false;
       this.servePending = 'player';
       this.touches.player = 1;
       this.lastToucher = 'player';
@@ -1249,6 +1277,7 @@ export class Game {
     const { d } = this.court;
     const mouth = new THREE.Vector3(0, 1.15, -d + 0.4);
     this.ball.setVisible(true);
+    this.toast.mesh.visible = false;
     this.ball.pos.copy(mouth);
     this.ball.resetTrail();
     const tgt = this.ai.pickTarget(this.playerPos(), 0.9);

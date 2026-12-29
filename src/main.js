@@ -11,6 +11,7 @@ import { Opponent } from './opponent.js';
 import { MenuPanel, Scoreboard, Toast } from './ui.js';
 import { GameAudio } from './audio.js';
 import { FX } from './fx.js';
+import { updateHud } from './hud.js';
 import { Game } from './game.js';
 import { loadSettings, resolveQuality } from './config.js';
 
@@ -164,6 +165,7 @@ deskBtn.addEventListener('click', () => {
 
 corner.addEventListener('click', () => {
   desktop.enabled = false;
+  updateHud(game);
   desktop.unlock();
   game.showMain();
   refreshRecords();
@@ -180,6 +182,7 @@ async function onSessionStarted(s) {
   await renderer.xr.setSession(s);
   session = s;
   desktop.enabled = false;
+  updateHud(game);
   desktop.unlock();
   overlay.classList.add('hidden');
   corner.classList.add('hidden');
@@ -229,6 +232,7 @@ renderer.setAnimationLoop((t) => {
   input.update(dt, xr, game.settings, game.isPlaying());
   if (xr) game.checkTracking(dt);
   game.update(dt);
+  if (!xr) updateHud(game);
   fx.update(dt);
   if (!xr && composer && useBloom()) composer.render(dt);
   else renderer.render(scene, camera);

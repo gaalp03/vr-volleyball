@@ -407,6 +407,7 @@ export class Scoreboard {
   update(dt) { this.screenMat.uniforms.uTime.value += dt; }
 
   set(state) {
+    this.state = state;
     const key = JSON.stringify(state);
     if (key === this._key) return;
     this._key = key;
@@ -529,7 +530,8 @@ export class Toast {
     this.age += dt;
     const x = Math.min(1, this.age / 0.38);
     const k = 0.45 + 0.55 * backOut(x);
-    this.mesh.scale.set(k, k, 1);
+    const scale = k * (this.size || 1);
+    this.mesh.scale.set(scale, scale, 1);
     this.mesh.material.opacity = Math.min(1, this.timer * 3.5, this.age * 8);
     if (this.timer <= 0) this.mesh.visible = false;
   }

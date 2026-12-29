@@ -79,6 +79,7 @@ export const QUALITY = {
 
 export const TIMES = {
   sunset: { label: 'Sunset' },
+  day: { label: 'Pacific Day' },
   night: { label: 'Night' },
 };
 

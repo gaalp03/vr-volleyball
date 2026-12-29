@@ -1,7 +1,7 @@
 // Játéklogika: menük, meccs szabályok, edzés, dekázás, fizika futtatás, ütközés a kezekkel
 import * as THREE from 'three';
 import {
-  BALL_R, COURT_PRESETS, NET_HEIGHTS, DIFFICULTIES, POINT_TARGETS, SET_COUNTS, QUALITY, TIMES,
+  BALL_R, COURT_MODES, FULL_COURT, COURT_PRESETS, NET_HEIGHTS, DIFFICULTIES, POINT_TARGETS, SET_COUNTS, QUALITY, TIMES,
   loadSettings, saveSettings, loadBest, saveBest, cycle, resolveQuality,
 } from './config.js';
 import {
@@ -76,6 +76,7 @@ export class Game {
   // ---------------------------------------------------------------- pálya
   courtDims() {
     const s = this.settings;
+    if (s.courtMode === 'full') return { ...FULL_COURT, netH: NET_HEIGHTS[s.net].h };
     let { w, d } = COURT_PRESETS[s.court];
     if (s.court === 'auto') {
       if (this.playArea) { w = this.playArea.w; d = this.playArea.d; }
@@ -100,6 +101,16 @@ export class Game {
     this.machine.position.set(0, 0, -c.d + 0.15);
   }
 
+  setCourtMode(mode) {
+    if (!Object.hasOwn(COURT_MODES, mode) || this.phase !== 'menu') return;
+    this.settings.courtMode = mode;
+    saveSettings(this.settings);
+    this.applyCourt();
+    this.recenter();
+    this.onCourtMode?.();
+    this.showMain();
+  }
+
   playerSpot() { return new THREE.Vector3(0, 0, this.court.d * 0.5); }
 
   playerPos() {
@@ -116,7 +127,10 @@ export class Game {
       this.rig.rotation.set(0, 0, 0);
       this.desktop.yaw = 0;
       this.desktop.pitch = 0;
+      this.camera.rotation.set(0, 0, 0);
     }
+    this.input.updateHead();
+    if (this.menu.visible) this.placeMenu();
     if (announce) {
       this.toast.show('RECENTERED', 'Court aligned to your play area', '#7fe3ff', 1.6);
       this.audio.play('click');
@@ -213,7 +227,9 @@ export class Game {
     this.ball.marker.visible = false;
     this.ai.goHome();
     this.ai.serveState = null;
-    const tip = this.xr
+    const tip = this.xr && this.settings.courtMode === 'full'
+      ? 'Full court • Use the stick to move.\nStay inside your boundary.'
+      : this.xr
       ? 'Clear your play area and face the net.\nStay inside your boundary.'
       : 'WASD to move • Mouse to aim • Esc to pause';
     this.openPage({
@@ -225,6 +241,8 @@ export class Game {
         { label: 'Serve Challenge', action: () => this.startChallenge() },
         { label: 'Target Training', action: () => this.startTraining() },
         { label: 'Keep It Up', action: () => this.startKeepup() },
+        { label: 'Court', value: COURT_MODES[this.settings.courtMode].label,
+          action: () => this.setCourtMode(this.settings.courtMode === 'full' ? 'small' : 'full') },
         { label: 'Settings', action: () => this.showSettings() },
         { label: 'How to Play', action: () => this.showHelp() },
         ...(this.xr ? [{ label: 'Recenter', action: () => this.recenter(true) }] : []),
@@ -243,7 +261,10 @@ export class Game {
     const change = (fn) => (side) => {
       fn(side);
       saveSettings(s);
-      if (this.phase === 'menu') this.applyCourt();
+      if (this.phase === 'menu') {
+        this.applyCourt();
+        if (!this.xr) this.recenter();
+      }
       this.audio.setEnabled(s.sound);
       this.showSettings();
     };
@@ -256,15 +277,18 @@ export class Game {
     this.openPage({
       id: 'settings',
       title: 'Settings',
-      subtitle: 'Select the left or right side to change a setting',
+      subtitle: this.phase === 'paused' ? 'Change rules and court size between games'
+        : 'Select the left or right side to change a setting',
       items: [
+        ...(this.phase === 'paused' ? [] : [
         { label: 'Difficulty', value: DIFFICULTIES[s.difficulty].label, action: change((d) => { s.difficulty = cycle(Object.keys(DIFFICULTIES), s.difficulty, d); }) },
-        { label: 'Court', value: courtLabel(), action: change((d) => { s.court = cycle(Object.keys(COURT_PRESETS), s.court, d); }) },
+        ...(s.courtMode === 'full' ? [] : [{ label: 'Room size', value: courtLabel(), action: change((d) => { s.court = cycle(Object.keys(COURT_PRESETS), s.court, d); }) }]),
         { label: 'Net height', value: NET_HEIGHTS[s.net].label, action: change((d) => { s.net = cycle(Object.keys(NET_HEIGHTS), s.net, d); }) },
         { label: 'Points per set', value: String(s.points), action: change((d) => { s.points = cycle(POINT_TARGETS, s.points, d); }) },
         { label: 'Sets', value: s.sets === 1 ? 'Single set' : 'Best of 3', action: change((d) => { s.sets = cycle(SET_COUNTS, s.sets, d); }) },
+        ]),
         { label: 'Landing marker', value: s.marker ? 'On' : 'Off', action: change(() => { s.marker = !s.marker; }) },
-        { label: 'Stick movement', value: s.locomotion ? 'On' : 'Off', action: change(() => { s.locomotion = !s.locomotion; }) },
+        { label: 'Stick movement', disabled: s.courtMode === 'full', value: s.courtMode === 'full' ? 'Full court' : s.locomotion ? 'On' : 'Off', action: change(() => { s.locomotion = !s.locomotion; }) },
         { label: 'Sound', value: s.sound ? 'On' : 'Off', action: change(() => { s.sound = !s.sound; }) },
         { label: 'Graphics', value: s.quality === 'auto' ? `Auto · ${QUALITY[resolveQuality('auto')].label.split(' ')[0]}` : QUALITY[s.quality].label, action: gfx((d) => { s.quality = cycle(Object.keys(QUALITY), s.quality, d); }) },
         { label: 'Time of day', value: TIMES[s.time].label, action: gfx((d) => { s.time = cycle(Object.keys(TIMES), s.time, d); }) },
@@ -285,7 +309,7 @@ export class Game {
         { label: 'Hold grip, then release to toss', disabled: true, action: () => {} },
         { label: 'Or pull the trigger to auto-toss', disabled: true, action: () => {} },
         { label: 'Return the ball in three touches', disabled: true, action: () => {} },
-        { label: 'A/X pauses • Press stick to recenter', disabled: true, action: () => {} },
+        { label: 'Pause with A/X or hold both pinches', disabled: true, action: () => {} },
         ] : [
           { label: 'Return the ball in three touches', disabled: true },
           { label: 'Aim at the red ring in drills', disabled: true },
@@ -341,6 +365,7 @@ export class Game {
   beginMode(mode) {
     this.applyCourt();
     this.mode = mode;
+    this.touchCooldown = this.contactIgnore = this.ignoreTimer = this.stuckTime = 0;
     this.matchOver = null;
     this.setBreak = false;
     this.rallyTime = 0;
@@ -448,6 +473,7 @@ export class Game {
   onSelect(h) {
     // menü kattintás (lézer)
     if (this.menu.visible) {
+      if (!h.controller.visible) return;
       const hit = this.rayMenu(h.controller);
       if (hit && hit.index >= 0) this.activateItem(hit.index, hit.uv);
       return;
@@ -592,20 +618,22 @@ export class Game {
     let hover = -1;
     if (this.xr) {
       for (const h of this.input.hands) {
-        if (!h.connected) continue;
+        if (!h.connected || !h.controller.visible) continue;
         const hit = this.rayMenu(h.controller);
         if (hit && hit.index >= 0) {
           hover = hit.index;
           h.laser.scale.z = hit.distance;
         } else h.laser.scale.z = 3;
         // "bökés": kéz hozzáér a panelhez
-        if (h.active && this.pokeCooldown <= 0) {
+        if (h.active) {
           const local = this.menu.mesh.worldToLocal(h.palm.clone());
-          if (Math.abs(local.z) < 0.04 && Math.abs(local.x) < this.menu.width / 2 && Math.abs(local.y) < this.menu.height / 2) {
+          if (Math.abs(local.z) > 0.09) h.poking = false;
+          if (!h.poking && this.pokeCooldown <= 0 && Math.abs(local.z) < 0.04 && Math.abs(local.x) < this.menu.width / 2 && Math.abs(local.y) < this.menu.height / 2) {
             const uv = new THREE.Vector2(local.x / this.menu.width + 0.5, local.y / this.menu.height + 0.5);
             const idx = this.menu.itemAt(uv);
             if (idx >= 0) {
-              this.pokeCooldown = 0.7;
+              h.poking = true;
+              this.pokeCooldown = 0.45;
               this.input.pulse(h, 0.4, 30);
               this.activateItem(idx, uv);
               return;
@@ -1118,7 +1146,7 @@ export class Game {
         break;
       default: break;
     }
-    if (this.phase !== 'paused') this.ai.update(gdt, this.ball.pos);
+    if (this.ai.root.visible && this.phase !== 'paused') this.ai.update(gdt, this.ball.pos);
     // biztonsági háló: ha valahogy kiesik a labda
     if (this.ball.pos.y < -2 || this.ball.pos.length() > 80) {
       this.ball.pos.set(0, 1, 0.5);
@@ -1130,7 +1158,7 @@ export class Game {
     this.scoreboard.update(dt);
     this.world.update(dt, this.cheer);
     this.cheer = false;
-    this.updateScoreboard();
+    if (!this.menu.visible) this.updateScoreboard();
   }
 
   updateMenuDemo(gdt) {
@@ -1154,6 +1182,9 @@ export class Game {
   }
 
   updateServe(gdt) {
+    if (this.serveStage === 'held' && (!this.heldBy?.active || !this.heldBy.squeezing)) {
+      this.setupServe();
+    }
     if (this.serveStage === 'ai') {
       const r = this.ai.updateServe(gdt, this.ball, this.net, this.playerPos());
       if (r === 'toss') stepBall(this.ball.pos, this.ball.vel, gdt);
@@ -1301,6 +1332,11 @@ export class Game {
   // ---------------------------------------------------------------- XR
   onXRStart(session) {
     this.xr = true;
+    this.trackingLost = 0;
+    this.trackedOnce = false;
+    session.addEventListener('visibilitychange', () => {
+      if (session === this.xrSession && session.visibilityState !== 'visible') this.pause();
+    });
     this.xrSession = session;
     this.anchorLocal = null;
     // a ‘bounded-floor’ (őrkeret) méretéből automatikus pályaméret
@@ -1344,6 +1380,16 @@ export class Game {
     this.recenter(false);
     this.input.setLaser(false);
     this.showMain();
+  }
+
+  checkTracking(dt) {
+    if (this.input.hands.some(h => h.active)) {
+      this.trackedOnce = true;
+      this.trackingLost = 0;
+    } else if (this.trackedOnce && this.isPlaying()) {
+      this.trackingLost += dt;
+      if (this.trackingLost > 0.6) this.pause();
+    }
   }
 
   xrFrame(dt) {

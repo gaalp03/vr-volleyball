@@ -67,7 +67,7 @@ function buildComposer() {
   composer.setSize(window.innerWidth, window.innerHeight);
 }
 function useBloom() { return quality === 'high' && params.get('bloom') !== '0'; }
-if (useBloom()) buildComposer();
+
 
 game.onGraphics = (s) => {
   const q = resolveQuality(s.quality);
@@ -77,7 +77,7 @@ game.onGraphics = (s) => {
     fx.setQuality(q);
     ball.setQuality(q);
     renderer.xr.setFoveation(q === 'high' ? 0.6 : 1);
-    if (useBloom() && !composer) buildComposer();
+    if (!game.xr && useBloom() && !composer) buildComposer();
   }
   if (s.time !== world.timeMode) world.setTimeOfDay(s.time);
   fx.setNight(world.timeMode === 'night');
@@ -91,6 +91,17 @@ const deskBtn = document.getElementById('desk-btn');
 const status = document.getElementById('vr-status');
 const corner = document.getElementById('corner');
 let session = null;
+
+const courts = document.querySelectorAll('[data-court]');
+game.onCourtMode = () => {
+  for (const button of courts) {
+    button.setAttribute('aria-pressed', String(game.settings.courtMode === button.dataset.court));
+  }
+};
+game.onCourtMode();
+for (const button of courts) {
+  button.addEventListener('click', () => game.setCourtMode(button.dataset.court));
+}
 
 function refreshRecords() {
   for (const key of ['wins', 'challenge', 'training', 'keepup']) {
@@ -115,18 +126,28 @@ checkVR();
 
 vrBtn.addEventListener('click', async () => {
   audio.init(scene);
-  if (session) { session.end(); return; }
+  if (session) return;
+  vrBtn.disabled = deskBtn.disabled = true;
   try {
     const s = await navigator.xr.requestSession('immersive-vr', {
       optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
     });
-    await onSessionStarted(s);
+    try {
+      await onSessionStarted(s);
+    } catch (error) {
+      await s.end().catch(() => {});
+      throw error;
+    }
   } catch (err) {
+    status.classList.remove('ok');
     status.textContent = `Could not start VR: ${err.message || err}`;
+  } finally {
+    vrBtn.disabled = deskBtn.disabled = false;
   }
 });
 
 deskBtn.addEventListener('click', () => {
+  if (useBloom() && !composer) buildComposer();
   audio.init(scene);
   overlay.classList.add('hidden');
   corner.classList.remove('hidden');
@@ -160,13 +181,11 @@ async function onSessionStarted(s) {
   desktop.unlock();
   overlay.classList.add('hidden');
   corner.classList.add('hidden');
-  vrBtn.textContent = 'Exit VR';
   game.onXRStart(s);
 }
 
 function onSessionEnded() {
   session = null;
-  vrBtn.textContent = 'Enter VR';
   refreshRecords();
   overlay.classList.remove('hidden');
   game.onXREnd();
@@ -191,7 +210,7 @@ window.addEventListener('resize', () => {
 // ------------------------------------------------------------------ fő ciklus
 let last = null;
 renderer.setAnimationLoop((t) => {
-  if (!renderer.xr.isPresenting && !desktop.enabled) {
+  if ((!renderer.xr.isPresenting && !desktop.enabled) || (renderer.xr.isPresenting && !game.xr)) {
     last = null;
     return;
   }
@@ -205,7 +224,8 @@ renderer.setAnimationLoop((t) => {
   } else {
     desktop.update(dt);
   }
-  input.update(dt, xr, game.settings);
+  input.update(dt, xr, game.settings, game.isPlaying());
+  if (xr) game.checkTracking(dt);
   game.update(dt);
   fx.update(dt);
   if (!xr && composer && useBloom()) composer.render(dt);

@@ -6,12 +6,17 @@ export const GRAVITY = 9.81;
 // Kicsit kisebbre vesszük, hogy VR-ban jobban irányítható legyen.
 export const DRAG_K = 0.028;
 
+export const COURT_MODES = {
+  small: { label: 'Room scale' },
+  full: { label: 'Full court 16×8 m' },
+};
+export const FULL_COURT = { w: 8, d: 8 };
+
 export const COURT_PRESETS = {
   auto:   { label: 'Auto (play area)', w: 3.5, d: 3.0 },
   small:  { label: 'Small 2.5×2.5 m', w: 2.5, d: 2.5 },
   medium: { label: 'Medium 3.5×3 m', w: 3.5, d: 3.0 },
   large:  { label: 'Large 4.5×4 m', w: 4.5, d: 4.0 },
-  full:   { label: 'Full court 9×9 m', w: 9.0, d: 9.0 },
 };
 
 export const NET_HEIGHTS = {
@@ -91,6 +96,7 @@ export const SET_COUNTS = [1, 3];
 
 const DEFAULTS = {
   difficulty: 'normal',
+  courtMode: 'small', // 'small' | 'full'
   court: 'auto',
   net: 'medium',
   points: 15,
@@ -110,13 +116,18 @@ export function loadSettings() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
     const s = { ...DEFAULTS, ...JSON.parse(raw) };
-    if (!DIFFICULTIES[s.difficulty]) s.difficulty = DEFAULTS.difficulty;
-    if (!COURT_PRESETS[s.court]) s.court = DEFAULTS.court;
-    if (!NET_HEIGHTS[s.net]) s.net = DEFAULTS.net;
+    if (!Object.hasOwn(DIFFICULTIES, s.difficulty)) s.difficulty = DEFAULTS.difficulty;
+    if (s.court === 'full') { s.courtMode = 'full'; s.court = DEFAULTS.court; } // régi mentés
+    if (!Object.hasOwn(COURT_MODES, s.courtMode)) s.courtMode = DEFAULTS.courtMode;
+    if (!Object.hasOwn(COURT_PRESETS, s.court)) s.court = DEFAULTS.court;
+    if (!Object.hasOwn(NET_HEIGHTS, s.net)) s.net = DEFAULTS.net;
     if (!POINT_TARGETS.includes(s.points)) s.points = DEFAULTS.points;
     if (!SET_COUNTS.includes(s.sets)) s.sets = DEFAULTS.sets;
-    if (!QUALITY[s.quality]) s.quality = DEFAULTS.quality;
-    if (!TIMES[s.time]) s.time = DEFAULTS.time;
+    if (!Object.hasOwn(QUALITY, s.quality)) s.quality = DEFAULTS.quality;
+    if (!Object.hasOwn(TIMES, s.time)) s.time = DEFAULTS.time;
+    for (const key of ['sound', 'locomotion', 'marker']) {
+      if (typeof s[key] !== 'boolean') s[key] = DEFAULTS[key];
+    }
     return s;
   } catch {
     return { ...DEFAULTS };
@@ -134,6 +145,11 @@ export function loadBest() {
 
 export function saveBest(b) {
   try { localStorage.setItem(BEST_KEY, JSON.stringify(b)); } catch { /* ignore */ }
+}
+
+/** Joystick mozgás: teljes pályán mindig bekapcsol (szobában nem lehet 8 métert gyalogolni). */
+export function locomotionOn(s) {
+  return !!s.locomotion || s.courtMode === 'full';
 }
 
 export function cycle(list, current, dir = 1) {

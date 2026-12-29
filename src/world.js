@@ -1095,8 +1095,10 @@ export class World {
   // ---------------------------------------------------------------- pálya
   buildCourt(w, d, netH) {
     const g = this.courtGroup;
+    if (this.court?.w === w && this.court.d === d && this.court.netH === netH) return this.netInfo;
     while (g.children.length) {
-      const ch = g.children.pop();
+      const ch = g.children[g.children.length - 1];
+      g.remove(ch);
       ch.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     }
     this.court = { w, d, netH };

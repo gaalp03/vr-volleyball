@@ -1,5 +1,6 @@
 // Játékos bemenet: VR kontrollerek / kézkövetés, ütközők (tenyér + alkar), sebesség, haptika, középre állítás
 import * as THREE from 'three';
+import { locomotionOn } from './config.js';
 import { segmentMatrix } from './util.js';
 
 /** Egyszerű összefűzés: csak pozíció + normál (nem indexelt geometriák). */
@@ -220,10 +221,14 @@ export class PlayerInput {
       h.handedness = e.data.handedness || 'none';
       h.connected = true;
       h.isHand = !!e.data.hand;
+      h.selecting = h.squeezing = h.poking = false;
+      h.buttonsPrev = [];
+      h.laser.visible = !!this.laserEnabled && h.source.targetRayMode === 'tracked-pointer';
       h.fresh = true;
     });
     controller.addEventListener('disconnected', () => {
       h.connected = false;
+      h.squeezing = h.selecting = false;
       h.source = null;
       h.active = false;
       glove.visible = false;
@@ -254,7 +259,7 @@ export class PlayerInput {
   }
 
   /** Minden frame elején: kézpozíciók, sebességek, testtartás. */
-  update(dt, xrActive, settings) {
+  update(dt, xrActive, settings, playing = false) {
     this.time += dt;
     this.updateHead();
     for (const h of this.hands) {
@@ -304,7 +309,7 @@ export class PlayerInput {
         h.boneMesh.visible = false;
         ok = true;
       }
-      if (!ok) { h.glove.visible = false; h.sleeve.visible = false; h.jointMesh.visible = false; h.boneMesh.visible = false; continue; }
+      if (!ok) { h.fresh = true; h.glove.visible = false; h.sleeve.visible = false; h.jointMesh.visible = false; h.boneMesh.visible = false; continue; }
       h.active = true;
 
       // alkar / könyök becslés a váll felől
@@ -380,6 +385,15 @@ export class PlayerInput {
       h.sleeveMat.uniforms.uColor.value.lerp(want, kc);
     }
 
+    // A two-handed gesture leaves single pinches free for menu selection.
+    const pinch = xrActive && this.hands.every(h => h.isHand && h.active && h.selecting);
+    this.pinchTime = pinch ? (this.pinchTime || 0) + dt : 0;
+    if (!pinch) this.pauseLatched = false;
+    if (playing && !this.pauseLatched && this.pinchTime >= 0.6) {
+      this.pauseLatched = true;
+      this.emit('menu');
+    }
+    let moved = false;
     // gombok (menü, középre állítás, joystick)
     for (const h of this.hands) {
       const gp = h.source && h.source.gamepad;
@@ -390,10 +404,11 @@ export class PlayerInput {
       if (edge(4) || edge(5)) this.emit('menu', h);
       if (edge(3)) this.emit('recenter', h);
       h.buttonsPrev = pressed;
-      if (settings.locomotion && gp.axes.length >= 4) {
+      if (playing && !moved && locomotionOn(settings) && gp.axes.length >= 4) {
         const ax = gp.axes[2], ay = gp.axes[3];
         if (Math.hypot(ax, ay) > 0.2) {
-          const speed = 2.2 * dt;
+          moved = true;
+          const speed = (settings.courtMode === 'full' ? 3.2 : 2.2) * dt / Math.max(1, Math.hypot(ax, ay));
           this.rig.position.addScaledVector(this.right, ax * speed).addScaledVector(this.fwd, -ay * speed);
         }
       }
@@ -421,6 +436,7 @@ export class PlayerInput {
   }
 
   setLaser(visible) {
+    this.laserEnabled = visible;
     for (const h of this.hands) h.laser.visible = visible && h.connected && !!h.source && h.source.targetRayMode === 'tracked-pointer';
   }
 
@@ -454,9 +470,11 @@ export class DesktopControls {
     camera.position.set(0, 1.65, 0);
     camera.rotation.order = 'YXZ';
 
+    window.addEventListener('blur', () => { this.keys = {}; });
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
       this.keys[e.code] = true;
+      if (e.repeat) return;
       if (e.code === 'Space') { this.emit('bump'); e.preventDefault(); }
       if (e.code === 'KeyE') this.emit('serve');
       if (e.code === 'KeyF') this.emit('set');

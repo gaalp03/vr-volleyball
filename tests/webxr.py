@@ -80,6 +80,26 @@ def run(runtime):
         page.evaluate("device.primaryInputMode='controller'")
         page.click('#vr-btn')
         page.wait_for_function("g.xr && g.menu.visible && g.input.hands.every(h=>h.active)")
+        page.wait_for_function("g.pendingRecenter<=0")
+        # A fully tilted stick reaches the net but cannot carry the
+        # player through it. Stationary hands should not gain velocity.
+        page.evaluate("""() => {
+          g.setCourtMode('full');
+          g.startMatch();
+          device.controllers.left.updateAxes('thumbstick', 0, -1);
+        }""")
+        page.wait_for_function('g.input.head.z < 1.5', timeout=10000)
+        assert page.evaluate('g.input.hands.every(h=>h.vel.length()<0.1)')
+        page.wait_for_function('g.input.head.z < 0.351',timeout=10000)
+        page.wait_for_timeout(200)
+        assert page.evaluate('Math.abs(g.input.head.z - 0.35) < 0.001')
+        page.evaluate("device.controllers.left.updateAxes('thumbstick',0,1)")
+        page.wait_for_function('g.input.head.z > 0.8', timeout=10000)
+        page.evaluate('g.pause()')
+        stopped = page.evaluate('g.input.head.z')
+        page.wait_for_timeout(200)
+        assert abs(page.evaluate('g.input.head.z') - stopped) < 0.001
+        print('Stick speed isolation, net limit and pause')
         page.evaluate('g.xrSession.end()')
         page.wait_for_function('!g.xr')
         assert not errors, errors

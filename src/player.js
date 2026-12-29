@@ -125,6 +125,12 @@ class HandState {
   }
 }
 
+// Beyond an edge, allow movement back in, with no snap to the line.
+export function restrictStep(position, delta, min, max) {
+  if (delta > 0) return Math.min(delta, Math.max(0, max - position));
+  return Math.max(delta, Math.min(0, min - position));
+}
+
 export class PlayerInput {
   constructor(renderer, scene, camera, rig) {
     this.renderer = renderer;
@@ -260,10 +266,41 @@ export class PlayerInput {
     return out.copy(this.head).addScaledVector(UP, -0.26).addScaledVector(this.right, side * 0.18).addScaledVector(this.fwd, -0.06);
   }
 
+  // Apply virtual travel before reading world-space hand positions. Never clamp
+  // a tracked head pose or move the camera to compensate for a physical step.
+  moveStick(dt, settings) {
+    for (const hand of this.hands) {
+      const axes = hand.source?.gamepad?.axes;
+      if (!hand.grip.visible || !axes || axes.length < 4) continue;
+      const x = axes[2], y = axes[3];
+      const length = Math.hypot(x, y);
+      if (length <= 0.2) continue;
+      const max = settings.courtMode === 'full' ? 3.2 : 2.2;
+      const travel = Math.min(1, (length - 0.2) / 0.8) * dt * max * settings.stickSpeed;
+      const delta = _v.copy(this.right).multiplyScalar(x).addScaledVector(this.fwd, -y)
+        .multiplyScalar(travel / length);
+      const edge = this.court.w / 2 + 1;
+      delta.x = restrictStep(this.head.x, delta.x, -edge, edge);
+      delta.z = restrictStep(this.head.z, delta.z, 0.35, this.court.d + 1);
+      this.rig.position.add(delta);
+      this.head.add(delta);
+      // Translate velocity history as well, so moving on the stick doesn't
+      // count as swinging. Preserve the previous pose for swept collisions.
+      for (const h of this.hands) {
+        for (const sample of h.samples) {
+          sample.palm.add(delta);
+          sample.elbow.add(delta);
+        }
+      }
+      break;
+    }
+  }
+
   /** Minden frame elején: kézpozíciók, sebességek, testtartás. */
   update(dt, xrActive, settings, playing = false) {
     this.time += dt;
     this.updateHead();
+    if (xrActive && playing && this.court && locomotionOn(settings)) this.moveStick(dt, settings);
     for (const h of this.hands) {
       h.palmPrev.copy(h.palm);
       h.elbowPrev.copy(h.elbow);
@@ -400,8 +437,7 @@ export class PlayerInput {
       this.pauseLatched = true;
       this.emit('menu');
     }
-    let moved = false;
-    // gombok (menü, középre állítás, joystick)
+    // Menu and recenter buttons
     for (const h of this.hands) {
       const gp = h.source && h.source.gamepad;
       if (!gp || !xrActive) continue;
@@ -411,14 +447,6 @@ export class PlayerInput {
       if (edge(4) || edge(5)) this.emit('menu', h);
       if (edge(3)) this.emit('recenter', h);
       h.buttonsPrev = pressed;
-      if (playing && !moved && locomotionOn(settings) && gp.axes.length >= 4) {
-        const ax = gp.axes[2], ay = gp.axes[3];
-        if (Math.hypot(ax, ay) > 0.2) {
-          moved = true;
-          const speed = (settings.courtMode === 'full' ? 3.2 : 2.2) * dt / Math.max(1, Math.hypot(ax, ay));
-          this.rig.position.addScaledVector(this.right, ax * speed).addScaledVector(this.fwd, -ay * speed);
-        }
-      }
     }
   }
 

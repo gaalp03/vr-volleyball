@@ -69,3 +69,11 @@ tape.reset();
 assert.equal(tape.last, null);
 assert.equal(tape.longest, null);
 console.log('Replay duration, buffer reuse and highlights passed');
+
+const { restrictStep } = await import('../src/player.js');
+assert.equal(restrictStep(0.35, -0.02, 0.35, 9), 0);
+assert.equal(restrictStep(0.1, 0.02, 0.35, 9), 0.02);
+assert.equal(restrictStep(10, -0.02, 0.35, 9), -0.02);
+assert.equal(restrictStep(10, 0.02, 0.35, 9), 0);
+assert.ok(Math.abs(restrictStep(0.36, -0.2, 0.35, 9) + 0.01) < 1e-8);
+console.log('Locomotion bounds passed');

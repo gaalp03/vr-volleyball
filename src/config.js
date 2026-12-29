@@ -106,6 +106,7 @@ const DEFAULTS = {
   locomotion: false,  // joystick mozgás (alapból KI – mozogj a valóságban!)
   sound: true,
   haptics: 1,
+  stickSpeed: 1,
   serveSide: 'Center',
   reduced: false,
   radar: true,
@@ -131,6 +132,7 @@ export function loadSettings() {
     if (!SET_COUNTS.includes(s.sets)) s.sets = DEFAULTS.sets;
     if (!Object.hasOwn(QUALITY, s.quality)) s.quality = DEFAULTS.quality;
     if (!Object.hasOwn(TIMES, s.time)) s.time = DEFAULTS.time;
+    if (![0.5, 0.75, 1].includes(s.stickSpeed)) s.stickSpeed = DEFAULTS.stickSpeed;
     if (![0, 0.4, 1].includes(s.haptics)) s.haptics = DEFAULTS.haptics;
     if (![0.5, 0.75, 1, 1.25, 1.5].includes(s.sensitivity)) s.sensitivity = DEFAULTS.sensitivity;
     if (!['Left', 'Center', 'Right'].includes(s.serveSide)) s.serveSide = DEFAULTS.serveSide;

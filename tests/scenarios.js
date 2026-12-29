@@ -114,6 +114,8 @@
   check(g.input.haptics === 0, 'Vibration disabled');
   select('VR serve side');
   check(g.settings.serveSide === 'Right', 'Right-handed serve');
+  select('Stick speed');
+  check(g.settings.stickSpeed === 0.5, 'Half speed in VR');
   select('Mouse speed');
   check(g.desktop.sensitivity === 1.25, 'Sensitivity multiplier');
   select('Back');

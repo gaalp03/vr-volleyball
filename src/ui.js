@@ -73,6 +73,66 @@ export class MenuPanel {
 
   get visible() { return this.mesh.visible; }
 
+  drawStats(stats) {
+    const g = this.ctx;
+    const top = this.top - 192;
+    g.save();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    stats.forEach(([value, name], i) => {
+      const x = 176 + i * 224;
+      g.fillStyle = '#19294c';
+      roundRect(g, x - 106, top, 212, 150, 16);
+      g.fill();
+      g.fillStyle = '#ffd252';
+      g.font = `900 49px ${FONT}`;
+      g.fillText(String(value), x, top + 55, 190);
+      g.font = `600 28px ${FONT}`;
+      g.fillStyle = '#d7e8ff';
+      g.fillText(name, x, top + 112, 190);
+    });
+    g.restore();
+  }
+
+  drawTourRow(it, x, y, width, textColor) {
+    const g = this.ctx;
+    g.save();
+    g.textAlign = 'left';
+    g.fillStyle = textColor;
+    g.font = `800 42px ${FONT}`;
+    if (it.colors) {
+      // Preview all three panel colors without allocating a 3D model per row.
+      g.fillText(it.label, x + 135, y);
+      g.save();
+      g.translate(x + 75, y);
+      g.rotate(-0.55);
+      g.beginPath();
+      g.arc(0, 0, 32, 0, Math.PI * 2);
+      g.clip();
+      it.colors.forEach((c, i) => {
+        g.fillStyle = c;
+        g.fillRect(-34, -33 + 22 * i, 68, 22);
+      });
+      g.restore();
+    } else {
+      g.fillStyle = it.accent;
+      roundRect(g, x + 20, y - 27, 11, 54, 6);
+      g.fill();
+      g.fillStyle = textColor;
+      g.fillText(it.label, x + 58, y);
+      g.font = `600 33px ${FONT}`;
+      g.fillText(it.event, x + 248, y);
+      g.font = '40px Arial';
+      g.fillStyle = it.stars ? '#ffb326' : textColor;
+      g.fillText('★'.repeat(it.stars) + '☆'.repeat(3 - it.stars), x + 512, y);
+    }
+    g.textAlign = 'right';
+    g.font = `700 34px ${FONT}`;
+    g.fillStyle = textColor;
+    g.fillText(it.disabled && !it.colors ? 'Locked' : it.detail, x + width - 36, y);
+    g.restore();
+  }
+
   draw() {
     const g = this.ctx;
     const W = this.canvas.width, Hc = this.canvas.height;
@@ -81,6 +141,7 @@ export class MenuPanel {
     const subLines = page.subtitle ? String(page.subtitle).split('\n') : [];
     const subTop = 188 - (subLines.length - 1) * 21;
     this.top = Math.max(236, subLines.length ? subTop + subLines.length * 42 + 8 : 200);
+    if (page.stats) this.top += 200;
     const footH = page.footer ? 74 : 34;
     this.rowH = Math.min(104, Math.floor((Hc - 30 - this.top - footH) / Math.max(1, n)));
     const k = this.rowH / 104;
@@ -151,6 +212,7 @@ export class MenuPanel {
     }
 
     // gombok
+    if (page.stats) this.drawStats(page.stats);
     this.items.forEach((it, i) => {
       const y = this.top + i * this.rowH;
       const bh = this.rowH - 16, x0 = 64, bw = W - 128;
@@ -197,7 +259,13 @@ export class MenuPanel {
       g.fillStyle = txt;
       const cy = y + bh / 2 + 2;
       g.font = `700 ${Math.round(44 * Math.max(0.82, k))}px ${FONT}`;
-      if (it.value !== undefined) {
+      if (it.event || it.colors) {
+        this.drawTourRow(it, x0, cy, bw, txt);
+      } else if (it.earned !== undefined) {
+        g.textAlign = 'left';
+        g.fillStyle = it.earned ? '#ffd45c' : '#c1d5eb';
+        g.fillText((it.earned ? '★   ' : '☆   ') + it.label, x0 + 40, cy, bw - 80);
+      } else if (it.value !== undefined) {
         g.textAlign = 'left';
         g.fillText(it.label, x0 + 40, cy);
         g.textAlign = 'right';
@@ -369,7 +437,7 @@ export class Scoreboard {
         glowText(label, x, 62, `800 48px ${FONT}`, col, 12);
       };
       team(222, 'YOU', '#5fe0ff', 'rgba(20,110,200,0.55)');
-      team(802, 'CPU', '#ff7a5c', 'rgba(200,50,30,0.55)');
+      team(802, state.opponent, '#ff7a5c', 'rgba(200,50,30,0.55)');
       glowText(String(state.p), 222, 196, `900 180px ${FONT}`, '#ffffff', 22);
       glowText(String(state.a), 802, 196, `900 180px ${FONT}`, '#ffffff', 22);
       glowText('SETS', 512, 70, `800 40px ${FONT}`, '#ffd25a', 10);
@@ -440,14 +508,14 @@ export class Toast {
     g.shadowColor = color;
     g.shadowBlur = 30;
     g.fillStyle = color;
-    g.fillText(text, 512, y);
+    g.fillText(text, 512, y, 890);
     g.restore();
     g.fillStyle = 'rgba(255,255,255,0.5)';
-    g.fillText(text, 512, y);
+    g.fillText(text, 512, y, 890);
     if (sub) {
       g.font = `600 44px ${FONT}`;
       g.fillStyle = '#e8eefc';
-      g.fillText(sub, 512, 182);
+      g.fillText(sub, 512, 182, 870);
     }
     this.tex.needsUpdate = true;
     this.mesh.visible = true;

@@ -104,6 +104,8 @@ for (const button of courts) {
 }
 
 function refreshRecords() {
+  document.getElementById("tour-progress").textContent =
+    `Beach Tour   •   ${game.tour.cleared}/5 wins   •   ${game.tour.stars}/15 stars`;
   for (const key of ['wins', 'challenge', 'training', 'keepup']) {
     document.getElementById(key).textContent = game.best[key];
   }

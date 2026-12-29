@@ -27,11 +27,14 @@ def smoke():
         page.evaluate("window.__game.renderer.setAnimationLoop(null)")
         page.click("#desk-btn")
         page.evaluate(Path("tests/scenarios.js").read_text())
+        page.evaluate(Path("tests/tour.js").read_text())
         page.click("#corner")
         assert page.locator("#challenge").inner_text() == "340"
         page.reload()
         page.wait_for_function("!!window.__game")
         assert page.locator("#challenge").inner_text() == "340"
+        assert page.evaluate("window.__game.tour.stars === 7 && window.__game.ball.kit.label === 'Champion'")
+        assert page.evaluate("window.__game.tour.saves[2].ai === 1")
         assert not errors, errors
         browser.close()
         server.shutdown()

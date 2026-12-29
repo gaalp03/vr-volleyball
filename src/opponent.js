@@ -28,9 +28,11 @@ const POSES = {
   sad: { crouch: 0.12, lean: 0.25, hands: [H(-0.13, 0.8, 0.03), H(0.13, 0.8, 0.03)], busy: true, pole: H(0.5, 0.05, 0.1) },
 };
 
+const HOME_KIT = { jersey: '#e0463a', accent: '#ffffff', number: '7', skin: 0xb97850, shorts: 0x1c3f94, band: 0xffffff };
+
 export class Opponent {
   constructor(scene) {
-    this.athlete = new Athlete({ jersey: '#e0463a', accent: '#ffffff', number: '7', skin: 0xb97850, shorts: 0x1c3f94, band: 0xffffff });
+    this.athlete = new Athlete(HOME_KIT);
     this.root = this.athlete.root;
     scene.add(this.root);
     this.hands = [new THREE.Vector3(), new THREE.Vector3()];
@@ -62,9 +64,15 @@ export class Opponent {
     this.serveState = null;
   }
 
-  setup(court, diff) {
+  setup(court, diff, rival) {
+    this.athlete.wear(rival || HOME_KIT);
+    this.style = rival?.style;
+    this.poseTimer = 0;
+    this.attackSeq = false;
     this.court = court;
-    this.diff = diff;
+    this.diff = this.style === 'power'
+      ? { ...diff, aiSpike: 1, aiAttack: 0.95 }
+      : this.style === 'lob' ? { ...diff, aiAttack: 0 } : diff;
     // teljes pályán messzebbre is üt (a játékos joystickkal is mozoghat)
     this.fieldMul = court.d >= 6 ? 1.4 : 1;
     // egyedül véd egy teljes 8×8-as térfelet: gyorsabb lábmunka (sprint), középebb alapállás
@@ -179,6 +187,17 @@ export class Opponent {
   pickTarget(playerPos, spreadMul = 1) {
     const { w, d } = this.court;
     const [r0, r1] = this.diff.spread;
+    // Aim within the difficulty's reach budget, even in a small VR space.
+    const style = this.style === 'mix' ? (Math.random() < 0.5 ? 'short' : 'deep') : this.style;
+    if (style && style !== 'lob' && style !== 'power' && Math.random() < 0.78) {
+      const side = playerPos.x === 0 ? (Math.random() < 0.5 ? -1 : 1) : -Math.sign(playerPos.x);
+      const x = style === 'wide' ? side * (w / 2 - 0.3) : rand(-0.25, 0.25) * w;
+      const z = style === 'short' ? 0.55 : style === 'deep' ? d - 0.35 : d * rand(0.35, 0.7);
+      const delta = new THREE.Vector3(x - playerPos.x, 0, z - playerPos.z);
+      delta.clampLength(0, r1 * spreadMul * this.fieldMul);
+      return new THREE.Vector3(clamp(playerPos.x + delta.x, -w / 2 + 0.25, w / 2 - 0.25),
+        BALL_R, clamp(playerPos.z + delta.z, 0.45, d - 0.25));
+    }
     for (let i = 0; i < 12; i++) {
       const ang = Math.random() * Math.PI * 2;
       const r = rand(r0, r1) * spreadMul * (this.fieldMul || 1);
@@ -300,12 +319,12 @@ export class Opponent {
 
   update(dt, ballPos) {
     // mozgás
-    const to = new THREE.Vector2().subVectors(this.target, this.pos);
+    const to = _lv.subVectors(this.target, this.pos);
     const dist = to.length();
     const maxSpeed = (this.diff ? this.diff.aiSpeed : 2.5) * (this.speedMul || 1);
     const desired = dist > 0.02 ? to.multiplyScalar(Math.min(maxSpeed, dist * 6) / dist) : to.set(0, 0);
     const acc = 14 * Math.sqrt(this.speedMul || 1);
-    const dv = new THREE.Vector2().subVectors(desired, this.vel);
+    const dv = desired.sub(this.vel);
     const dvl = dv.length();
     if (dvl > acc * dt) dv.multiplyScalar((acc * dt) / dvl);
     this.vel.add(dv);

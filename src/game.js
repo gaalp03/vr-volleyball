@@ -1,5 +1,6 @@
 // Játéklogika: menük, meccs szabályok, edzés, dekázás, fizika futtatás, ütközés a kezekkel
 import * as THREE from 'three';
+import { Tour, TOUR, KITS, matchStats, starCount } from './tour.js';
 import {
   BALL_R, COURT_MODES, FULL_COURT, COURT_PRESETS, NET_HEIGHTS, DIFFICULTIES, POINT_TARGETS, SET_COUNTS, QUALITY, TIMES,
   loadSettings, saveSettings, loadBest, saveBest, cycle, resolveQuality,
@@ -26,6 +27,9 @@ export class Game {
     Object.assign(this, ctx);
     this.settings = loadSettings();
     this.best = loadBest();
+    this.tour = new Tour();
+    this.stage = null;
+    this.ball.equip(KITS[this.tour.kit]);
     this.mode = 'menu';
     this.phase = 'menu';
     this.time = 0;
@@ -69,7 +73,11 @@ export class Game {
     this.showMain();
   }
 
-  get diff() { return DIFFICULTIES[this.settings.difficulty]; }
+  get rival() { return TOUR[this.stage]; }
+  get difficulty() { return this.rival?.difficulty ?? this.settings.difficulty; }
+  get targetPoints() { return this.rival?.points ?? this.settings.points; }
+  get opponentName() { return this.rival?.name || 'CPU'; }
+  get diff() { return DIFFICULTIES[this.difficulty]; }
 
   isPlaying() { return ['serve', 'rally', 'point'].includes(this.phase); }
 
@@ -91,8 +99,8 @@ export class Game {
     if (this.court && this.xr && Math.abs(this.court.d - c.d) > 1e-3) this.rig.position.z += (c.d - this.court.d) * 0.5;
     this.court = c;
     this.net = this.world.buildCourt(c.w, c.d, c.netH);
-    this.ai.diffKey = this.settings.difficulty;
-    this.ai.setup(c, this.diff);
+    this.ai.diffKey = this.difficulty;
+    this.ai.setup(c, this.diff, this.rival);
     // eredményjelző a túloldalon, a távolsághoz méretezve
     const sc = clamp((c.d * 1.5 + 0.9) / 4.2, 0.85, 2.6);
     this.scoreboard.place(0, c.netH + 1.3, -c.d - 0.9, sc);
@@ -216,6 +224,10 @@ export class Game {
   }
 
   showMain() {
+    if (this.rival) {
+      this.stage = null;
+      this.applyCourt();
+    }
     this.mode = 'menu';
     this.phase = 'menu';
     this.toast.mesh.visible = false;
@@ -237,17 +249,80 @@ export class Game {
       title: 'VR VOLLEYBALL',
       subtitle: tip,
       items: [
-        { label: 'Quick Match', primary: true, action: () => this.startMatch() },
+        { label: 'Beach Tour', primary: true, action: () => this.showTour() },
+        { label: 'Quick Match', action: () => this.startMatch() },
         { label: 'Serve Challenge', action: () => this.startChallenge() },
         { label: 'Target Training', action: () => this.startTraining() },
         { label: 'Keep It Up', action: () => this.startKeepup() },
         { label: 'Court', value: COURT_MODES[this.settings.courtMode].label,
           action: () => this.setCourtMode(this.settings.courtMode === 'full' ? 'small' : 'full') },
+        { label: 'Ball Locker', action: () => this.showLocker() },
         { label: 'Settings', action: () => this.showSettings() },
         { label: 'How to Play', action: () => this.showHelp() },
         ...(this.xr ? [{ label: 'Recenter', action: () => this.recenter(true) }] : []),
       ],
       footer: `Serve ${this.best.challenge} · Training ${this.best.training} · Keep-ups ${this.best.keepup} · Wins ${this.best.wins}`,
+    });
+  }
+
+  showTour() {
+    this.showMain();
+    const tour = this.tour;
+    this.openPage({
+      id: 'tour', title: 'Beach Tour',
+      subtitle: `${tour.cleared} / ${TOUR.length} rivals beaten    •    ${tour.stars} / ${TOUR.length * 3} stars`,
+      items: [
+        ...TOUR.map((rival, index) => {
+          const saved = tour.saves[index];
+          return {
+            label: rival.name, accent: rival.accent, event: rival.event,
+            stars: starCount(tour.medals[index]), disabled: index > tour.cleared,
+            detail: saved ? `${saved.player} : ${saved.ai}` : `${rival.points} pts`,
+            action: () => this.showRival(index),
+          };
+        }),
+        { label: 'Ball Locker', action: () => this.showLocker(true) },
+        { label: 'Main Menu', action: () => this.showMain() },
+      ],
+      footer: tour.persistent ? 'Win to unlock the next rival and a new ball' : 'Storage unavailable • Progress lasts this session',
+    });
+  }
+
+  showRival(index) {
+    if (!TOUR[index] || index > this.tour.cleared) return;
+    const r = TOUR[index];
+    const saved = this.tour.saves[index];
+    const objectives = ['Win the match', 'Score an ace and win', 'Win by at least 3 points'];
+    this.openPage({
+      id: 'rival', title: `VS ${r.name.toUpperCase()}`,
+      subtitle: `${r.event}  •  ${DIFFICULTIES[r.difficulty].label}  •  ${r.points} pts, win by 2\n${r.tactic}`,
+      items: [
+        { label: saved ? `Continue   ${saved.player} : ${saved.ai}` : 'Start Match', primary: true,
+          action: () => this.startMatch(index, saved) },
+        ...objectives.map((label, i) => ({ label, disabled: true, earned: !!(this.tour.medals[index] & (1 << i)) })),
+        { label: 'Back', action: () => this.showTour() },
+      ],
+      footer: `Victory reward  •  ${KITS[index + 1].label} ball`,
+    });
+  }
+
+  showLocker(fromTour = false) {
+    this.openPage({
+      id: 'locker', title: 'Ball Locker',
+      subtitle: 'Choose a ball for every game mode',
+      items: [
+        ...KITS.map((kit, i) => ({
+          label: kit.label, colors: kit.colors, disabled: i > this.tour.cleared,
+          detail: i === this.tour.kit ? 'Equipped' : i > this.tour.cleared ? `Beat ${TOUR[i - 1].name}` : 'Equip',
+          action: () => {
+            this.tour.equip(i);
+            this.ball.equip(kit);
+            this.showLocker(fromTour);
+          },
+        })),
+        { label: 'Back', action: () => fromTour ? this.showTour() : this.showMain() },
+      ],
+      footer: this.tour.persistent ? 'Earn new designs in Beach Tour' : 'Storage unavailable • Session only',
     });
   }
 
@@ -324,7 +399,7 @@ export class Game {
     this.openPage({
       id: 'pause',
       title: 'Paused',
-      subtitle: this.mode === 'match' ? `You ${this.score.player} : ${this.score.ai} CPU` : '',
+      subtitle: this.mode === 'match' ? `You ${this.score.player} : ${this.score.ai} ${this.opponentName}` : '',
       items: [
         { label: 'Resume', primary: true, action: () => this.resume() },
         ...(this.xr ? [{ label: 'Recenter', action: () => { this.recenter(true); this.resume(); } }] : []),
@@ -358,7 +433,7 @@ export class Game {
     if (this.mode === 'challenge') this.startChallenge();
     else if (this.mode === 'training') this.startTraining();
     else if (this.mode === 'keepup') this.startKeepup();
-    else this.startMatch();
+    else this.startMatch(this.stage);
   }
 
   // ---------------------------------------------------------------- módok indítása
@@ -384,16 +459,50 @@ export class Game {
     }
   }
 
-  startMatch() {
+  startMatch(index = null, saved = null) {
+    if (index !== null && (!TOUR[index] || index > this.tour.cleared)) return;
+    this.stage = index;
     this.beginMode('match');
     this.ai.setVisible(true);
     this.machine.visible = false;
-    this.target.visible = false;
-    this.score = { player: 0, ai: 0 };
+    this.score = { player: saved?.player || 0, ai: saved?.ai || 0 };
+    this.stats = matchStats(saved?.stats);
     this.sets = { player: 0, ai: 0 };
-    this.server = 'player';
-    this.toast.show('MATCH ON', `${this.settings.points} pts · ${DIFFICULTIES[this.settings.difficulty].label}`, '#ffd25a', 2);
+    this.server = saved?.server || 'player';
+    this.unlocked = false;
+    if (this.rival && !saved) this.tour.record(index, this.score, this.server, this.stats, null);
+    this.toast.show(this.rival ? `VS ${this.opponentName.toUpperCase()}` : 'MATCH ON',
+      `${this.targetPoints} pts · ${this.diff.label}`, '#ffd25a', 2);
     this.setupServe();
+  }
+
+  showMatchResult(won) {
+    const { peak, bestStreak, longest, aces } = this.stats;
+    const final = this.stage === TOUR.length - 1;
+    const score = `You ${this.score.player} : ${this.score.ai} ${this.opponentName}`;
+    const note = this.rival
+      ? (this.unlocked ? `${KITS[this.stage + 1].label} ball unlocked` : `${starCount(this.tour.medals[this.stage])} / 3 stars earned`)
+      : `Sets  ${this.sets.player} : ${this.sets.ai}`;
+    const items = [];
+    if (this.rival && won && !final) {
+      items.push({ label: `Next • ${TOUR[this.stage + 1].name}`, action: () => {
+        const next = this.stage + 1;
+        this.showMain();
+        this.showRival(next);
+      } });
+    }
+    if (this.rival) items.push({ label: 'Beach Tour', action: () => this.showTour() });
+    items.push({ label: 'Play Again', action: () => this.restartMode() },
+      { label: 'Main Menu', action: () => this.showMain() });
+    items[0].primary = true;
+    this.openPage({
+      id: 'result',
+      title: won ? (final ? 'CUP CHAMPION' : 'YOU WIN!') : `${this.opponentName} wins`,
+      subtitle: `${score}   •   ${note}`,
+      stats: [[peak + ' km/h', 'Fastest hit'], [aces, 'Aces'], [longest, 'Rally touches'], [bestStreak, 'Point streak']],
+      items,
+      footer: this.rival && !this.tour.persistent ? 'Storage unavailable • Session only' : '',
+    });
   }
 
   startChallenge() {
@@ -443,6 +552,9 @@ export class Game {
 
   // ---------------------------------------------------------------- adogatás
   setupServe() {
+    this.rallyHits = 0;
+    this.servedThisRally = this.server;
+    this.lastSpeed = 0;
     this.phase = 'serve';
     this.touches = { player: 0, ai: 0 };
     this.lastToucher = null;
@@ -565,7 +677,7 @@ export class Game {
       const err = this.isDrill ? 0 : (1 - this.diff.assist) * 0.35;
       tgt.x += rand(-err, err);
       tgt.z += rand(-err, err);
-      const T = clamp(p.distanceTo(tgt) / (this.settings.difficulty === 'hard' ? 9 : 7), 0.55, 1.6);
+      const T = clamp(p.distanceTo(tgt) / (this.difficulty === 'hard' ? 9 : 7), 0.55, 1.6);
       this.ball.spin.set(inServe ? -12 : -20, -dir.x * 12, 0);
       v = solveOverNet(p, tgt, T, this.net.top, 0.08, this.ball.spin).v;
     } else {
@@ -798,6 +910,13 @@ export class Game {
   }
 
   // ---------------------------------------------------------------- szabályok
+  recordHit() {
+    this.lastSpeed = Math.round(this.ball.vel.length() * 3.6);
+    if (this.mode !== 'match') return;
+    this.rallyHits++;
+    this.stats.peak = Math.max(this.stats.peak, this.lastSpeed);
+  }
+
   onPlayerTouch(info) {
     if (this.phase === 'serve' && (this.serveStage === 'float' || this.serveStage === 'toss')) {
       // adogatás!
@@ -806,6 +925,7 @@ export class Game {
       this.touches.player = 1;
       this.lastToucher = 'player';
       this.applyAssist('attack', true, info.kind);
+      this.recordHit();
       this.afterBallChange();
       return;
     }
@@ -833,6 +953,7 @@ export class Game {
       return;
     }
     this.applyAssist(null, false, info.kind);
+    this.recordHit();
     this.afterBallChange();
   }
 
@@ -872,7 +993,7 @@ export class Game {
           clamp(p.z - 0.3, 0.45, d - 0.3),
         );
       }
-      const apexAdd = { easy: 1.5, normal: 1.25, hard: 1.0 }[this.settings.difficulty];
+      const apexAdd = { easy: 1.5, normal: 1.25, hard: 1.0 }[this.difficulty];
       const T = flightTimeForApex(p.y, tgt.y, Math.max(p.y, tgt.y) + apexAdd);
       vDes = solveShot(p, tgt, T, ball.spin);
       a = clamp(a + 0.22, 0, 0.92);
@@ -954,7 +1075,7 @@ export class Game {
     }
     if (this.mode === 'match' && this.lastToucher === sender) {
       if (Math.abs(ball.pos.x) > w / 2 + BALL_R * 0.5) {
-        this.endRally(sender === 'player' ? 'ai' : 'player', 'WIDE', sender === 'player' ? 'Ball crossed outside the antenna' : 'CPU hit outside the antenna');
+        this.endRally(sender === 'player' ? 'ai' : 'player', 'WIDE', sender === 'player' ? 'Ball crossed outside the antenna' : `${this.opponentName} hit outside the antenna`);
         return;
       }
       if (ball.pos.y < this.net.bottom) {
@@ -990,14 +1111,15 @@ export class Game {
       return;
     }
     if (p.z >= 0) {
-      if (inside) this.endRally('ai', 'CPU SCORES', 'Ball landed on your side');
-      else if (this.lastToucher === 'ai') this.endRally('player', 'OUT!', 'CPU hit it out');
+      if (inside) this.endRally('ai', `${this.opponentName.toUpperCase()} SCORES`, 'Ball landed on your side');
+      else if (this.lastToucher === 'ai') this.endRally('player', 'OUT!', `${this.opponentName} hit it out`);
       else this.endRally('ai', 'OUT!', 'You hit it out');
     } else if (inside) {
       const ace = this.lastToucher === 'player' && this.touches.ai === 0 && this.servedThisRally === 'player' && !this.hadAiTouch;
+      if (ace) this.stats.aces++;
       this.endRally('player', ace ? 'ACE!' : 'YOUR POINT!', ace ? 'Untouched serve' : 'Ball landed on the other side');
     } else if (this.lastToucher === 'player') this.endRally('ai', 'OUT!', 'You hit it out');
-    else this.endRally('player', 'OUT!', 'CPU hit it out');
+    else this.endRally('player', 'OUT!', `${this.opponentName} hit it out`);
   }
 
   endRally(winner, title, sub) {
@@ -1018,17 +1140,27 @@ export class Game {
       if (this.fx && this.world.timeMode === 'night') this.fx.fireworks(2, 0.6);
     } else this.audio.play('groan', null, 0.5);
     this.ai.celebrate(!good);
+    this.stats.streak = good ? this.stats.streak + 1 : 0;
+    this.stats.bestStreak = Math.max(this.stats.bestStreak, this.stats.streak);
+    this.stats.longest = Math.max(this.stats.longest, this.rallyHits);
     this.checkSet();
+    if (this.rival) {
+      this.unlocked = this.tour.record(this.stage, this.score, this.server, this.stats, this.matchOver);
+    }
+    if (this.matchOver === 'player') {
+      this.best.wins++;
+      saveBest(this.best);
+    }
   }
 
   checkSet() {
     const s = this.score;
-    const target = this.settings.points;
+    const target = this.targetPoints;
     const lead = Math.abs(s.player - s.ai);
     if ((s.player >= target || s.ai >= target) && lead >= 2) {
       const w = s.player > s.ai ? 'player' : 'ai';
       this.sets[w]++;
-      const need = this.settings.sets === 1 ? 1 : 2;
+      const need = this.rival || this.settings.sets === 1 ? 1 : 2;
       if (this.sets[w] >= need) {
         this.matchOver = w;
       } else {
@@ -1059,7 +1191,7 @@ export class Game {
 
   placeTarget() {
     const { w, d } = this.court;
-    this.targetR = { easy: 0.55, normal: 0.42, hard: 0.32 }[this.settings.difficulty];
+    this.targetR = { easy: 0.55, normal: 0.42, hard: 0.32 }[this.difficulty];
     this.target.position.set(rand(-w / 2 + this.targetR + 0.1, w / 2 - this.targetR - 0.1), 0.011, -rand(Math.max(0.6, this.targetR + 0.4), d - this.targetR - 0.15));
     this.target.scale.set(this.targetR, 1, this.targetR);
     this.target.visible = true;
@@ -1194,6 +1326,7 @@ export class Game {
         this.audio.play('hit', this.ball.pos, 0.8);
         this.phase = 'rally';
         this.servePending = 'ai';
+        this.rallyHits++;
         this.servedThisRally = 'ai';
         this.touches.ai = 1;
         this.lastToucher = 'ai';
@@ -1255,6 +1388,7 @@ export class Game {
       this.ai.poseTimer = 0.3;
       this.ai.plan = null;
       this.touches.ai++;
+      this.rallyHits++;
       this.lastToucher = 'ai';
       this.hadAiTouch = true;
       this.afterBallChange();
@@ -1290,13 +1424,11 @@ export class Game {
       this.matchOver = null;
       this.phase = 'over';
       if (w === 'player') {
-        this.best.wins++;
-        saveBest(this.best);
         this.audio.play('cheer', null, 1);
         this.cheer = true;
         if (this.fx) { this.fx.fireworks(10, 1.2); this.burstConfetti(new THREE.Vector3(this.input.head.x, this.input.head.y + 1.5, this.input.head.z - 1.2), 420); }
       }
-      this.showResult(w === 'player' ? 'YOU WIN!' : 'CPU wins', `Sets ${this.sets.player} : ${this.sets.ai} · Last set ${this.score.player} : ${this.score.ai}`);
+      this.showMatchResult(w === 'player');
       return;
     }
     if (this.setBreak) {
@@ -1311,9 +1443,11 @@ export class Game {
   updateScoreboard() {
     let st;
     if (this.mode === 'match') {
-      st = { kind: 'match', p: this.score.player, a: this.score.ai, ps: this.sets.player, as: this.sets.ai, target: this.settings.points, server: this.server };
+      st = { kind: 'match', opponent: this.opponentName.toUpperCase(), p: this.score.player, a: this.score.ai, ps: this.sets.player, as: this.sets.ai, target: this.targetPoints, server: this.server };
       if (this.phase === 'serve' && this.server === 'player') st.hint = this.hint;
-      else if (this.phase === 'rally') st.hint = `Touches ${this.touches.player}/3`;
+      else if (this.phase === 'rally') st.hint = `Touches ${this.touches.player}/3  •  Rally ${this.rallyHits}` +
+        (this.lastSpeed ? `  •  ${this.lastSpeed} km/h` : '');
+      else if (this.phase === 'serve') st.hint = `${this.opponentName} to serve`;
     } else if (this.mode === 'challenge') {
       st = { kind: 'other', title: `SERVE ${10 - this.train.left} / 10`,
         big: `${this.train.score} pts`, small: `On target ${this.train.hits} · Best ${this.best.challenge}`,

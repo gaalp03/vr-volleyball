@@ -9,11 +9,11 @@ const _col = new THREE.Color();
 /** Panel textúra + varrat normal map egyszerre (18 panel, 3 szín). */
 function ballMaps() {
   const W = 1024, H = 512;
-  const pal = {
-    x: [[247, 196, 26], [20, 78, 196]],
-    y: [[20, 78, 196], [250, 250, 245]],
-    z: [[250, 250, 245], [247, 196, 26]],
-  };
+  // Precompute panel indices and shading once. Repainting the same
+  // canvas preserves the normal map and GPU texture when changing kit.
+  const pal = { x: [0, 1], y: [1, 2], z: [2, 0] };
+  const panels = new Uint8Array(W * H);
+  const shading = new Uint8Array(W * H);
   const height = new Float32Array(W * H);
   const cc = document.createElement('canvas');
   cc.width = W; cc.height = H;
@@ -43,26 +43,30 @@ function ballMaps() {
       const ao = 0.5 + 0.5 * groove;
       // finom bőr szemcse
       const grain = 0.97 + ((Math.sin(px * 12.9898 + py * 78.233) * 43758.5453) % 1) * 0.03;
-      d[i * 4] = c[0] * ao * grain;
-      d[i * 4 + 1] = c[1] * ao * grain;
-      d[i * 4 + 2] = c[2] * ao * grain;
-      d[i * 4 + 3] = 255;
+      panels[i] = c;
+      shading[i] = Math.round(ao * grain * 255);
     }
   }
-  g.putImageData(img, 0, 0);
-  // logó csík a sárga panelen (egyszerű, saját)
-  g.save();
-  g.font = '900 34px system-ui, Arial, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = 'rgba(20,40,110,0.75)';
-  g.fillText('STRAND · PRO', W * 0.5, H * 0.5);
-  g.fillText('STRAND · PRO', 0, H * 0.5);
-  g.fillText('STRAND · PRO', W, H * 0.5);
-  g.restore();
   const map = new THREE.CanvasTexture(cc);
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 8;
+  function paint(kit) {
+    const colors = kit.colors.map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+    for (let i = 0; i < W * H; i++) {
+      const c = colors[panels[i]], shade = shading[i] / 255;
+      d[i * 4] = c[0] * shade;
+      d[i * 4 + 1] = c[1] * shade;
+      d[i * 4 + 2] = c[2] * shade;
+      d[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    g.font = '900 30px system-ui, Arial, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(10,20,45,0.8)';
+    for (const x of [0, W / 2, W]) g.fillText('BEACH CUP', x, H / 2);
+    map.needsUpdate = true;
+  }
 
   const nc = document.createElement('canvas');
   nc.width = W; nc.height = H;
@@ -87,7 +91,7 @@ function ballMaps() {
   ng.putImageData(nimg, 0, 0);
   const normalMap = new THREE.CanvasTexture(nc);
   normalMap.anisotropy = 8;
-  return { map, normalMap };
+  return { map, normalMap, paint };
 }
 
 function radialTexture(inner, outer) {
@@ -170,7 +174,8 @@ export class Ball {
     this.pos = new THREE.Vector3(0, 1.5, 1);
     this.vel = new THREE.Vector3();
     this.spin = new THREE.Vector3();
-    const { map, normalMap } = ballMaps();
+    const { map, normalMap, paint } = ballMaps();
+    this.paint = paint;
     this.matHigh = new THREE.MeshPhysicalMaterial({
       map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1),
       roughness: 0.46, clearcoat: 0.5, clearcoatRoughness: 0.3, sheen: 0.25, sheenRoughness: 0.6, sheenColor: new THREE.Color(0xffffff),
@@ -238,6 +243,13 @@ export class Ball {
     this.trailTimer = 0;
     this.trailAlpha = 0;
     this.setQuality(quality);
+  }
+
+  equip(kit) {
+    if (kit === this.kit) return;
+    this.kit = kit;
+    this.paint(kit);
+    this.trailColor = new THREE.Color(kit.colors[0]).multiplyScalar(1.7);
   }
 
   setQuality(q) {
@@ -313,7 +325,7 @@ export class Ball {
       // szín: hideg fehér-kék → izzó narancs a leütéseknél
       const heat = sstep(10, 16, speed);
       _col.setRGB(0.45 + heat * 1.9, 0.95 - heat * 0.25, 1.6 - heat * 1.4);
-      this.trailMat.uniforms.uColor.value.copy(_col);
+      this.trailMat.uniforms.uColor.value.copy(_col).lerp(this.trailColor, 0.55);
       this.trailMat.uniforms.uAlpha.value = this.trailAlpha;
     }
     // izzás

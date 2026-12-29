@@ -54,6 +54,15 @@ function jerseyTexture(base, accent, number) {
 }
 
 export class Athlete {
+  wear({ jersey, accent, number, shorts }) {
+    if (this.number === number) return;
+    this.number = number;
+    const material = this.torso.material;
+    material.map.dispose();
+    material.map = jerseyTexture(jersey, accent, number);
+    this.shorts.material.color.setHex(shorts);
+  }
+
   constructor(o = {}) {
     const skinCol = new THREE.Color(o.skin || 0xb97850);
     this.root = new THREE.Group();
@@ -67,6 +76,7 @@ export class Athlete {
       .map(([r, y]) => new THREE.Vector2(r, y));
     const torsoGeo = new THREE.LatheGeometry(prof, 20, Math.PI);
     torsoGeo.scale(1, 1, 0.66);
+    this.number = o.number;
     const tex = jerseyTexture(o.jersey || '#e0463a', o.accent || '#ffffff', String(o.number || 7));
     this.torso = new THREE.Mesh(torsoGeo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.65 }));
     // nadrág

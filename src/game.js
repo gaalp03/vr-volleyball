@@ -1,5 +1,6 @@
 // Játéklogika: menük, meccs szabályok, edzés, dekázás, fizika futtatás, ütközés a kezekkel
 import * as THREE from 'three';
+import { ServeParty, targetSequence, utcDay, dailyRecord, finishDaily, drillState } from './drills.js';
 import { Tour, TOUR, KITS, matchStats, starCount } from './tour.js';
 import {
   BALL_R, COURT_MODES, FULL_COURT, COURT_PRESETS, NET_HEIGHTS, DIFFICULTIES, POINT_TARGETS, SET_COUNTS, QUALITY, TIMES,
@@ -74,7 +75,10 @@ export class Game {
   }
 
   get rival() { return TOUR[this.stage]; }
-  get difficulty() { return this.rival?.difficulty ?? this.settings.difficulty; }
+  get difficulty() {
+    if (this.mode === 'challenge' && this.series === 'daily') return 'normal';
+    return this.rival?.difficulty ?? this.settings.difficulty;
+  }
   get targetPoints() { return this.rival?.points ?? this.settings.points; }
   get opponentName() { return this.rival?.name || 'CPU'; }
   get diff() { return DIFFICULTIES[this.difficulty]; }
@@ -251,9 +255,9 @@ export class Game {
       items: [
         { label: 'Beach Tour', primary: true, action: () => this.showTour() },
         { label: 'Quick Match', action: () => this.startMatch() },
-        { label: 'Serve Challenge', action: () => this.startChallenge() },
-        { label: 'Target Training', action: () => this.startTraining() },
-        { label: 'Keep It Up', action: () => this.startKeepup() },
+        { label: 'Daily Targets', action: () => this.showDaily() },
+        { label: 'Serve Party', action: () => this.showParty() },
+        { label: 'Practice', action: () => this.showPractice() },
         { label: 'Court', value: COURT_MODES[this.settings.courtMode].label,
           action: () => this.setCourtMode(this.settings.courtMode === 'full' ? 'small' : 'full') },
         { label: 'Ball Locker', action: () => this.showLocker() },
@@ -262,6 +266,72 @@ export class Game {
         ...(this.xr ? [{ label: 'Recenter', action: () => this.recenter(true) }] : []),
       ],
       footer: `Serve ${this.best.challenge} · Training ${this.best.training} · Keep-ups ${this.best.keepup} · Wins ${this.best.wins}`,
+    });
+  }
+
+  showPractice() {
+    this.openPage({
+      id: 'practice', title: 'Practice',
+      subtitle: 'Improve your aim or keep the ball in the air',
+      items: [
+        { label: 'Serve Challenge', action: () => this.startChallenge() },
+        { label: 'Target Training', action: () => this.startTraining() },
+        { label: 'Keep It Up', action: () => this.startKeepup() },
+        { label: 'Back', action: () => this.showMain() },
+      ],
+      footer: '10 serves • 20 returns • Unlimited keep-ups',
+    });
+  }
+
+  showDaily() {
+    const record = dailyRecord();
+    const date = new Date(record.day * 86400000).toISOString().slice(0, 10);
+    this.openPage({
+      id: 'daily', title: 'Daily Targets',
+      subtitle: `${date}   •   10 serves   •   Normal\nNew targets every day at 00:00 UTC`,
+      items: [
+        { label: record.completed ? 'Try Again' : 'Start Daily', primary: true, action: () => this.startChallenge('daily') },
+        { label: 'Court +10 • Ring +30 • Center +50', disabled: true },
+        { label: 'Main Menu', action: () => this.showMain() },
+      ],
+      footer: `Best today: ${record.best} / 500   •   Daily streak: ${record.streak}`,
+    });
+  }
+
+  showParty() {
+    this.openPage({
+      id: 'party', title: 'Serve Party',
+      subtitle: 'One device. Five identical targets each.\nBullseyes break a tie.',
+      items: [
+        ...[2, 3, 4].map(n => ({ label: `${n} Players`, action: () => {
+          this.party = new ServeParty(n);
+          this.startChallenge('party');
+        } })),
+        { label: 'Main Menu', action: () => this.showMain() },
+      ],
+      footer: 'Take turns • Keep the play area clear',
+    });
+  }
+
+  showStandings() {
+    const party = this.party;
+    const items = party.standings.map(({player, score, bullseyes}) => ({
+      label: `P${player}    •    ${score} pts    •    ${bullseyes} bullseyes`, disabled: true,
+    }));
+    items.push({
+      label: party.done ? 'Rematch' : `Start Player ${party.player}`, primary: true,
+      action: () => {
+        if (party.done) this.party = new ServeParty(party.players);
+        if (this.xr) this.recenter();
+        this.startChallenge('party');
+      },
+    }, { label: 'Main Menu', action: () => this.showMain() });
+    this.openPage({
+      id: 'standings', title: party.title,
+      subtitle: party.done ? 'Final standings' : this.xr
+        ? 'Pass the headset. Check your boundary.\nFace the net before starting.' : 'Pass the mouse and keyboard to the next player.',
+      items,
+      footer: 'Score first • Bullseyes break a tie',
     });
   }
 
@@ -430,7 +500,7 @@ export class Game {
   }
 
   restartMode() {
-    if (this.mode === 'challenge') this.startChallenge();
+    if (this.mode === 'challenge') this.startChallenge(this.series);
     else if (this.mode === 'training') this.startTraining();
     else if (this.mode === 'keepup') this.startKeepup();
     else this.startMatch(this.stage);
@@ -438,8 +508,8 @@ export class Game {
 
   // ---------------------------------------------------------------- módok indítása
   beginMode(mode) {
-    this.applyCourt();
     this.mode = mode;
+    this.applyCourt();
     this.touchCooldown = this.contactIgnore = this.ignoreTimer = this.stuckTime = 0;
     this.matchOver = null;
     this.setBreak = false;
@@ -505,14 +575,19 @@ export class Game {
     });
   }
 
-  startChallenge() {
+  startChallenge(series = 'classic') {
+    this.series = series;
     this.beginMode('challenge');
     this.ai.setVisible(false);
     this.machine.visible = false;
     this.server = 'player';
-    this.train = { left: 10, score: 0, streak: 0, hits: 0, bullseyes: 0, inside: 0 };
+    this.day = utcDay();
+    this.dailyBest = dailyRecord(this.day).best;
+    const party = series === 'party';
+    const course = party ? this.party.course : series === 'daily' ? targetSequence(this.day, 10) : null;
+    this.train = drillState(party ? 5 : 10, course);
     this.nextAfterPoint();
-    this.toast.show('10 SERVES', 'Court +10   •   Ring +30   •   Center +50', '#ffd25a', 3);
+    this.toast.show(party ? `PLAYER ${this.party.player}` : series === 'daily' ? 'DAILY TARGETS' : '10 SERVES', 'Court +10   •   Ring +30   •   Center +50', '#ffd25a', 3);
   }
 
   get isDrill() {
@@ -523,7 +598,7 @@ export class Game {
     this.beginMode('training');
     this.ai.setVisible(false);
     this.machine.visible = true;
-    this.train = { left: 20, score: 0, streak: 0 };
+    this.train = drillState(20);
     this.phase = 'point';
     this.pointTimer = 1.5;
     this.ball.setVisible(false);
@@ -1192,21 +1267,23 @@ export class Game {
   placeTarget() {
     const { w, d } = this.court;
     this.targetR = { easy: 0.55, normal: 0.42, hard: 0.32 }[this.difficulty];
-    this.target.position.set(rand(-w / 2 + this.targetR + 0.1, w / 2 - this.targetR - 0.1), 0.011, -rand(Math.max(0.6, this.targetR + 0.4), d - this.targetR - 0.15));
+    const r = this.targetR;
+    const [x, z] = this.train.course?.[this.train.count - this.train.left - 1] ?? [Math.random(), Math.random()];
+    const near = r + 0.4;
+    this.target.position.set((x - 0.5) * (w - 2 * r - 0.2), 0.014, -(near + z * (d - r - 0.15 - near)));
     this.target.scale.set(this.targetR, 1, this.targetR);
     this.target.visible = true;
   }
 
   trainResult(points, title) {
     if (this.phase !== 'rally') return;
-    if (this.mode === 'challenge') {
-      if (points > 0) this.train.inside++;
-      if (points >= 30) this.train.hits++;
-      if (points === 50) this.train.bullseyes++;
-    }
+    if (points > 0) this.train.inside++;
+    if (points >= 30) this.train.hits++;
+    if (points === 50) this.train.bullseyes++;
     this.ball.showMarker(null);
     this.train.score += points;
     this.train.streak = points > 0 ? this.train.streak + 1 : 0;
+    this.train.bestStreak = Math.max(this.train.streak, this.train.bestStreak);
     this.phase = 'point';
     this.pointTimer = 1.4;
     this.toast.show(title, points ? `+${points} pts` : '', points ? '#7dffa2' : '#ff8a7a', 1.3);
@@ -1397,20 +1474,44 @@ export class Game {
     }
   }
 
+  finishDrill() {
+    this.phase = 'over';
+    this.target.visible = false;
+    const { score, inside, hits, bullseyes, bestStreak, count } = this.train;
+    const challenge = this.mode === 'challenge';
+    if (challenge && this.series === 'party') {
+      this.party.finish(this.train);
+      this.showStandings();
+      return;
+    }
+    const daily = challenge && this.series === 'daily';
+    const record = daily ? score > this.dailyBest : score > this.best[this.mode];
+    let best = this.best[this.mode];
+    let footer = '';
+    if (daily) {
+      const result = finishDaily(this.day, score);
+      footer = result.saved ? `Daily streak: ${result.streak}` : 'Daily score could not be saved';
+      best = result.best;
+    } else if (record) {
+      best = this.best[this.mode] = score;
+      saveBest(this.best);
+    }
+    this.openPage({
+      id: 'result', title: record ? 'NEW BEST!' : daily ? 'Daily complete' : 'Drill complete',
+      subtitle: `${score} / ${count * 50} pts   •   ${daily ? 'Best today' : 'Best'} ${best}`,
+      stats: [[inside, 'In bounds'], [hits, 'On target'], [bullseyes, 'Bullseyes'], [bestStreak, 'Best streak']],
+      items: [
+        { label: 'Play Again', primary: true, action: () => this.restartMode() },
+        { label: 'Main Menu', action: () => this.showMain() },
+      ],
+      footer,
+    });
+  }
+
   nextAfterPoint() {
     if (this.isDrill) {
       const challenge = this.mode === 'challenge';
-      if (this.train.left <= 0) {
-        const rec = this.train.score > this.best[this.mode];
-        if (rec) { this.best[this.mode] = this.train.score; saveBest(this.best); }
-        this.phase = 'over';
-        this.target.visible = false;
-        const summary = `${this.train.score} pts · Best ${this.best[this.mode]}`;
-        const details = challenge
-          ? `\nIn bounds ${this.train.inside}/10 · On target ${this.train.hits} · Bullseyes ${this.train.bullseyes}` : '';
-        this.showResult(rec ? 'NEW BEST!' : 'Drill complete', summary + details);
-        return;
-      }
+      if (this.train.left <= 0) return this.finishDrill();
       this.train.left--;
       if (challenge) {
         this.placeTarget();
@@ -1449,8 +1550,11 @@ export class Game {
         (this.lastSpeed ? `  •  ${this.lastSpeed} km/h` : '');
       else if (this.phase === 'serve') st.hint = `${this.opponentName} to serve`;
     } else if (this.mode === 'challenge') {
-      st = { kind: 'other', title: `SERVE ${10 - this.train.left} / 10`,
-        big: `${this.train.score} pts`, small: `On target ${this.train.hits} · Best ${this.best.challenge}`,
+      const prefix = this.series === 'party' ? `P${this.party.player} • SERVE` : this.series === 'daily' ? 'DAILY' : 'SERVE';
+      const detail = this.series === 'party' ? `Bullseyes ${this.train.bullseyes}` :
+        this.series === 'daily' ? `Best today ${this.dailyBest}` : `Best ${this.best.challenge}`;
+      st = { kind: 'other', title: `${prefix} ${this.train.count - this.train.left} / ${this.train.count}`,
+        big: `${this.train.score} pts`, small: `On target ${this.train.hits} · ${detail}`,
         hint: this.phase === 'serve' ? this.hint : 'Court +10   •   Ring +30   •   Center +50' };
     } else if (this.mode === 'training') {
       st = { kind: 'other', title: 'TRAINING', big: `${this.train.score} pts`, small: `Balls left ${this.train.left} · Best ${this.best.training}` };
@@ -1488,6 +1592,10 @@ export class Game {
     }).catch(() => { /* nem támogatott */ });
     this.pendingRecenter = 0.4;
     this.showMain();
+    if (this.pendingStandings) {
+      this.pendingStandings = false;
+      this.showStandings();
+    }
   }
 
   /** Bounded-floor középpont átszámítása a használt referencia térbe. */
@@ -1502,6 +1610,7 @@ export class Game {
   }
 
   onXREnd() {
+    this.pendingStandings = this.menu.page?.id === 'standings';
     this.xr = false;
     this.xrSession = null;
     this.playArea = null;

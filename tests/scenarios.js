@@ -26,6 +26,7 @@
   g.showMain();
   select('Court');
   check(g.court.w === 3.5 && g.input.head.z === 1.5, 'Room scale');
+  select('Practice');
   select('Serve Challenge');
   g.pause();
   select('Resume');
@@ -66,6 +67,7 @@
   g.nextAfterPoint();
   check(g.best.wins === 1, 'Match win');
   select('Main Menu');
+  select('Practice');
   select('Target Training');
   for (let i = 0; i < 20; i++) {
     g.nextAfterPoint();
@@ -74,6 +76,7 @@
   g.nextAfterPoint();
   check(g.best.training === 200 && g.best.challenge === 340, 'Separate records');
   select('Main Menu');
+  select('Practice');
   select('Keep It Up');
   g.keepupOver();
   check(g.phase === 'over', 'Keep-up result');

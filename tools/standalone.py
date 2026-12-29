@@ -1,0 +1,51 @@
+"""Pack the local import map and resources into one offline desktop HTML file."""
+import base64
+import json
+from pathlib import Path
+import posixpath
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+RELATIVE = re.compile(r"""(\bfrom\s*['"])(\.{1,2}/[^'"]+)""")
+PREFIX = "cup/"
+
+
+def data(mime, content):
+    return f'data:{mime};base64,' + base64.b64encode(content).decode('ascii')
+
+
+def pack():
+    page = (ROOT / 'index.html').read_text(encoding='utf-8')
+    css = (ROOT / 'src/lobby.css').read_text(encoding='utf-8')
+    for asset, mime in [('barlow.ttf', 'font/ttf'), ('beach.png', 'image/png')]:
+        css = css.replace('../assets/' + asset, data(mime, (ROOT/'assets'/asset).read_bytes()))
+    page = page.replace('<link rel="stylesheet" href="./src/lobby.css">', '<style>' + css + '</style>')
+    modules = {}
+    for folder in ['src', 'vendor/three']:
+        for path in sorted((ROOT / folder).rglob('*.js')):
+            name = path.relative_to(ROOT).as_posix()
+            def resolve(match):
+                target = posixpath.normpath(posixpath.join(posixpath.dirname(name), match[2]))
+                if not (ROOT / target).is_file():
+                    raise FileNotFoundError(target)
+                return match[1] + PREFIX + target
+            code = path.read_text(encoding='utf-8')
+            code = code.replace('three/addons/', PREFIX + 'vendor/three/addons/')
+            code = RELATIVE.sub(resolve, code)
+            key = 'three' if name == 'vendor/three/three.module.js' else PREFIX + name
+            modules[key] = data('text/javascript', code.encode('utf-8'))
+    start = page.index('<script type="importmap">') + len('<script type="importmap">')
+    end = page.index('</script>', start)
+    page = page[:start] + json.dumps({'imports': modules}) + page[end:]
+    page = page.replace("import('./src/main.js')", "import('cup/src/main.js')")
+    for license_path in ['assets/OFL.txt', 'vendor/three/LICENSE']:
+        notice = (ROOT / license_path).read_text(encoding='utf-8')
+        page = page.replace('</body>', '<script type="text/plain">\n' + notice + '\n</script>\n</body>')
+    return page
+
+
+if __name__ == '__main__':
+    output = Path(sys.argv[1]) if len(sys.argv) > 1 else Path('Beach-Cup.html')
+    output.write_text(pack(), encoding='utf-8')
+    print(output, output.stat().st_size, 'bytes')

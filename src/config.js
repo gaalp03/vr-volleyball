@@ -85,7 +85,7 @@ export const TIMES = {
 
 /** Ha 'auto', a böngészőből tippeljük meg: Quest 3 / Pro / PC = magas, régebbi headsetek = alap. */
 export function resolveQuality(q) {
-  if (q !== 'auto') return q;
+  if (q === 'normal' || q === 'high') return q;
   const ua = navigator.userAgent || '';
   if (/Quest 3|Quest Pro/i.test(ua)) return 'high';
   if (/Quest|Pico|Android|Mobile/i.test(ua)) return 'normal';

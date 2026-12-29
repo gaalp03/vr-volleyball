@@ -70,7 +70,7 @@ export class Game {
     dk.on('serve', () => this.desktopServe());
     dk.on('menu', () => this.togglePause());
     document.addEventListener('pointerlockchange', () => {
-      if (!this.xr && !document.pointerLockElement && this.isPlaying()) this.pause();
+      if (!this.xr && !this.desktop.freeAim && !document.pointerLockElement && this.isPlaying()) this.pause();
     });
 
     this.showMain();
@@ -105,6 +105,7 @@ export class Game {
     // VR-ban a szobád közepe maradjon a térfeled közepe, ha a pálya mérete változik
     if (this.court && this.xr && Math.abs(this.court.d - c.d) > 1e-3) this.rig.position.z += (c.d - this.court.d) * 0.5;
     this.court = c;
+    this.desktop.court = c;
     this.net = this.world.buildCourt(c.w, c.d, c.netH);
     this.ai.diffKey = this.difficulty;
     this.ai.setup(c, this.diff, this.rival);

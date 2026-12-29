@@ -38,8 +38,8 @@ scene.add(rig);
 
 const world = new World(scene, renderer, {
   quality,
-  time: params.get('time') || settings0.time,
-  skySize: Number(params.get('sky')) || (quality === 'high' ? 1024 : 512),
+  time: ['day', 'sunset', 'night'].includes(params.get('time')) ? params.get('time') : settings0.time,
+  skySize: [128, 256, 512, 1024].includes(Number(params.get('sky'))) ? Number(params.get('sky')) : (quality === 'high' ? 512 : 256),
 });
 const ball = new Ball(scene, quality);
 const input = new PlayerInput(renderer, scene, camera, rig);
@@ -128,7 +128,6 @@ refreshRecords();
 checkVR();
 
 vrBtn.addEventListener('click', async () => {
-  audio.init(scene);
   if (session) return;
   vrBtn.disabled = deskBtn.disabled = true;
   try {
@@ -136,6 +135,7 @@ vrBtn.addEventListener('click', async () => {
       optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
     });
     try {
+      audio.init(scene);
       await onSessionStarted(s);
     } catch (error) {
       await s.end().catch(() => {});
@@ -196,12 +196,9 @@ function onSessionEnded() {
   game.onXREnd();
 }
 
-document.addEventListener('pointerlockchange', () => {
-  document.getElementById('crosshair').classList.toggle('hidden', document.pointerLockElement !== renderer.domElement);
-});
-
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.isPlaying()) game.pause();
+  audio.listener?.setMasterVolume(document.hidden ? 0 : 1);
 });
 
 window.addEventListener('resize', () => {

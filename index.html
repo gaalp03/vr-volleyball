@@ -63,9 +63,17 @@
     Defeat five rivals to win the cup. Earn one star for a win, one for winning with an ace, and one for winning by three or more points. Your score saves after each point. Equip your rewards in the Ball Locker.
     <h3>Serve Party and Daily Targets</h3>
     Take turns on the same device in Serve Party. Each player gets the same five targets. Daily Targets offers ten serves on a new course each day at midnight UTC.
-    <h3>Drills</h3>
-    Serve Challenge gives you 10 serves. Target Training feeds you 20 balls. Score 10 for landing in bounds, 30 inside the ring or 50 in the center. In Keep It Up, every touch counts.
+    <h3>Practice</h3>
+    Try Guided Warm-up first. It walks you through passing, setting, serving and attacking.
+    <p>
+    Serve Challenge gives you 10 serves. Target Training feeds you 20 balls. Score 10 for landing in bounds, 30 inside the ring or 50 in the center. In Keep It Up, every touch counts.</p>
   </dialog>
-  <script type="module" src="./src/main.js"></script>
+  <script type="module">
+    import('./src/main.js').catch(error => {
+      console.error(error);
+      document.getElementById('vr-status').textContent =
+        'The court could not load. Use a current browser with WebGL 2 and hardware acceleration enabled.';
+    });
+  </script>
 </body>
 </html>

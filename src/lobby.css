@@ -3,9 +3,10 @@
 body{margin:0;background:#040721;color:white;font:16px Arial,sans-serif;overflow:hidden}
 .hidden{display:none!important}
 #overlay{
+  --key-art:url(../assets/beach.png);
   position:fixed;inset:0;overflow:auto;display:flex;flex-direction:column;
   background:linear-gradient(0deg,#02061e 0%,#030627b0 16%,transparent 42%),
-    linear-gradient(90deg,#030522a8,transparent 65%),url(../assets/beach.png) 60% 40%/cover;
+    linear-gradient(90deg,#030522a8,transparent 65%),var(--key-art) 60% 40%/cover;
   padding:4vh 6vw 5vh
 }
 header,button,.actions,.tag,.records{display:flex;align-items:center}
@@ -43,7 +44,7 @@ h3{margin:18px 0 6px;color:#ffcb33}
 #corner{position:fixed;top:12px;right:12px}
 #crosshair{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:white;box-shadow:0 0 6px #000;pointer-events:none}
 @media(max-aspect-ratio:1/1){
-  #overlay{background-position:70% 0;background-size:cover,cover,auto 65vh;background-repeat:no-repeat;background-image:linear-gradient(transparent 25%,#040721 65%),linear-gradient(90deg,#03052288,transparent),url(../assets/beach.png)}
+  #overlay{background-position:70% 0;background-size:cover,cover,auto 65vh;background-repeat:no-repeat;background-image:linear-gradient(transparent 25%,#040721 65%),linear-gradient(90deg,#03052288,transparent),var(--key-art)}
   section{padding-top:22vh}
   h1{font-size:18vw}
   .records{display:grid;grid-template-columns:1fr 1fr;gap:18px}

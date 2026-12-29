@@ -1,0 +1,92 @@
+"""Simulate WebXR on a Quest 3 profile. Supply a local IWER browser build."""
+from pathlib import Path
+import sys
+from smoke import Handler, ThreadingHTTPServer, Thread, sync_playwright, which
+
+
+def run(runtime):
+    errors = []
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
+        page = browser.new_page(viewport={"width": 640, "height": 360})
+        page.on("pageerror", lambda e: (errors.append(str(e)), print(e.stack[:600])))
+        page.on('console', lambda m: print(m.text[:300]) if m.type == 'error' else None)
+        page.add_init_script(script=Path(runtime).read_text() + """
+          window.device = new IWER.XRDevice(IWER.metaQuest3);
+          device.installRuntime({forceInstall:true});
+        """)
+        page.goto(f"http://127.0.0.1:{server.server_port}/?q=normal&sky=128")
+        page.wait_for_function("!!window.__game")
+        page.evaluate("""() => {
+          window.g=window.__game;
+          const render = g.renderer.render.bind(g.renderer);
+          let rendered = false;
+          // Draw one stereo frame. Keep the WebXR animation loop processing inputs.
+          g.renderer.render = (...args) => {
+            if (!rendered) { render(...args); rendered = true; }
+          };
+        }""")
+        page.click("#vr-btn")
+        page.wait_for_function('g.xr && g.input.hands.every(h=>h.active)', timeout=90000)
+        page.wait_for_function("g.pendingRecenter<=0")
+        print('Tracked controllers', page.evaluate("g.input.hands.map(h=>[h.handedness,h.laser.visible])"))
+        assert page.evaluate('g.input.hands.every(h=>h.laser.visible)')
+        # Point at the actual menu surface and use the emulated trigger.
+        for label, destination in [('Practice', 'practice'), ('Serve Challenge', 'serve')]:
+            page.evaluate("""label => {
+              const m=g.menu, i=m.items.findIndex(it=>it.label===label);
+              const row=m.top+i*m.rowH+(m.rowH-16)/2;
+              const p=g.rig.worldToLocal(m.mesh.localToWorld(g.input.head.clone().set(
+                0, m.height*(.5-row/m.canvas.height), 0)));
+              device.controllers.right.position.set(p.x,p.y,p.z+.65);
+              device.controllers.right.quaternion.set(0,0,0,1);
+            }""", label)
+            page.wait_for_function("label => g.menu.items[g.menu.hover]?.label === label", arg=label, timeout=6000)
+            page.evaluate("device.controllers.right.updateButtonValue('trigger',1)")
+            page.wait_for_function("page => g.phase===page || g.menu.page?.id===page", arg=destination, timeout=6000)
+            page.evaluate("device.controllers.right.updateButtonValue('trigger',0)")
+            page.wait_for_function("!g.input.hands.some(h=>h.selecting)")
+        print('Menu selection via controller ray')
+        page.evaluate("device.controllers.right.updateButtonValue('trigger',1)")
+        page.wait_for_function("g.serveStage==='toss'")
+        page.evaluate("device.controllers.right.updateButtonValue('trigger',0)")
+        print('Trigger toss')
+        # Move the tracked grip into the rising ball from the player's side.
+        page.evaluate('''() => {
+          const arm=g.input.hands.find(h=>h.handedness==='right');
+          const ctrl=device.controllers.right;
+          const original=g.update.bind(g);
+          let frame=0;
+          g.update=dt=>{
+            original(dt);
+            if(g.serveStage!=='toss' || g.phase!=='serve') return;
+            const target=g.ball.pos.clone();
+            target.y-=.08;
+            target.z+=Math.max(.05,.42-(frame++)*.05);
+            const delta=g.rig.worldToLocal(target).sub(g.rig.worldToLocal(arm.palm.clone()));
+            ctrl.position.x+=delta.x; ctrl.position.y+=delta.y; ctrl.position.z+=delta.z;
+          };
+        }''')
+        page.wait_for_function("g.lastToucher==='player' && g.lastSpeed>0",timeout=6000)
+        print('Grip impact registered')
+        page.evaluate("device.primaryInputMode='hand'")
+        page.wait_for_function('g.input.hands.every(h=>h.isHand && h.active)')
+        page.evaluate("Object.values(device.hands).forEach(h=>h.updatePinchValue(1))")
+        page.wait_for_function("g.phase==='paused'")
+        print('Hand switch and two-hand pause')
+        page.evaluate('g.xrSession.end()')
+        page.wait_for_function("!g.xr && !document.querySelector('#overlay').classList.contains('hidden')")
+        page.evaluate("device.primaryInputMode='controller'")
+        page.click('#vr-btn')
+        page.wait_for_function("g.xr && g.menu.visible && g.input.hands.every(h=>h.active)")
+        page.evaluate('g.xrSession.end()')
+        page.wait_for_function('!g.xr')
+        assert not errors, errors
+        browser.close()
+        server.shutdown()
+        print('WebXR emulation passed')
+
+
+if __name__ == '__main__':
+    run(sys.argv[1])

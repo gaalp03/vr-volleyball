@@ -467,6 +467,8 @@ export class DesktopControls {
     this.enabled = false;
     this.listeners = {};
     this.locked = false;
+    this.captureWanted = false;
+    this.freeAim = false;
     camera.position.set(0, 1.65, 0);
     camera.rotation.order = 'YXZ';
 
@@ -483,12 +485,17 @@ export class DesktopControls {
     window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
     dom.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
-      if (!this.locked) { this.emit('click', e); return; }
+      if (!this.aiming) { this.emit('click', e); return; }
       if (e.button === 0) this.emit('hit');
       if (e.button === 2) this.emit('bump');
     });
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === dom; });
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === dom;
+      this.freeAim = false;
+      if (this.locked && !this.captureWanted) document.exitPointerLock();
+    });
+    document.addEventListener('pointerlockerror', () => this.fallbackAim());
     document.addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
       if (this.locked) {
@@ -498,25 +505,55 @@ export class DesktopControls {
       }
       this.mouseX = (e.clientX / window.innerWidth) * 2 - 1;
       this.mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
+      if (this.freeAim) {
+        this.yaw = -this.mouseX * 1.65;
+        this.pitch = this.mouseY * 1.3;
+      }
     });
   }
 
   on(name, fn) { (this.listeners[name] ||= []).push(fn); }
   emit(name, ...a) { (this.listeners[name] || []).forEach((f) => f(...a)); }
 
-  lock() { if (!this.locked && this.dom.requestPointerLock) this.dom.requestPointerLock(); }
-  unlock() { if (this.locked) document.exitPointerLock(); }
+  get aiming() { return this.locked || this.freeAim; }
+
+  fallbackAim() {
+    // Embedded previews and some browsers deny pointer capture.
+    if (!this.captureWanted || this.locked) return;
+    this.freeAim = true;
+    this.dom.style.cursor = 'none';
+  }
+
+  async lock() {
+    this.captureWanted = true;
+    if (this.aiming) return;
+    if (!this.dom.requestPointerLock) return this.fallbackAim();
+    try { await this.dom.requestPointerLock(); }
+    catch { this.fallbackAim(); }
+  }
+
+  unlock() {
+    this.captureWanted = this.freeAim = false;
+    this.dom.style.cursor = '';
+    if (this.locked) document.exitPointerLock();
+  }
 
   update(dt) {
     if (!this.enabled) return;
     this.camera.rotation.set(this.pitch, this.yaw, 0);
-    if (!this.locked) return;
-    const speed = (this.keys.ShiftLeft ? 4.5 : 3.0) * dt;
-    const f = new THREE.Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    const r = new THREE.Vector3(-f.z, 0, f.x);
-    if (this.keys.KeyW || this.keys.ArrowUp) this.rig.position.addScaledVector(f, speed);
-    if (this.keys.KeyS || this.keys.ArrowDown) this.rig.position.addScaledVector(f, -speed);
-    if (this.keys.KeyA || this.keys.ArrowLeft) this.rig.position.addScaledVector(r, -speed);
-    if (this.keys.KeyD || this.keys.ArrowRight) this.rig.position.addScaledVector(r, speed);
+    if (!this.aiming || !this.captureWanted) return;
+    const k = this.keys;
+    const forward = Number(!!(k.KeyW || k.ArrowUp)) - Number(!!(k.KeyS || k.ArrowDown));
+    const right = Number(!!(k.KeyD || k.ArrowRight)) - Number(!!(k.KeyA || k.ArrowLeft));
+    const step = (k.ShiftLeft ? 4.5 : 3.0) * dt / Math.max(1, Math.hypot(forward, right));
+    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+    const pos = this.rig.position;
+    pos.x += (right * cos - forward * sin) * step;
+    pos.z -= (right * sin + forward * cos) * step;
+    if (this.court) {
+      const edge = this.court.w / 2 + 1;
+      pos.x = Math.min(edge, Math.max(-edge, pos.x));
+      pos.z = Math.min(this.court.d + 1, Math.max(0.35, pos.z));
+    }
   }
 }

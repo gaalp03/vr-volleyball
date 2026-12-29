@@ -53,6 +53,7 @@ let nextMap = 0;
 export function updateHud(game) {
   const active = !game.xr && game.desktop.enabled && game.isPlaying();
   if (hud.hidden === active) hud.hidden = !active;
+  ready.classList.toggle('hidden', !active || !game.desktop.aiming);
   if (!active) return;
 
   const state = game.scoreboard.state;
@@ -64,7 +65,7 @@ export function updateHud(game) {
   const airborne = game.phase === 'rally' || toss;
   const canHit = airborne && game.desktopReach(1.45);
   ready.classList.toggle('ready', canHit);
-  const help = !game.desktop.locked ? 'Click the court to capture your mouse' :
+  const help = !game.desktop.aiming ? 'Click the court to capture your mouse' :
     game.mode === 'coach' ? state.hint :
     toss ? 'Aim • Click to serve' :
     game.phase === 'rally' ? (game.mode === 'keepup' ? 'Space to pass • F to set' :

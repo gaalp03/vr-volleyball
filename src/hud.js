@@ -65,6 +65,7 @@ export function updateHud(game) {
   const canHit = airborne && game.desktopReach(1.45);
   ready.classList.toggle('ready', canHit);
   const help = !game.desktop.locked ? 'Click the court to capture your mouse' :
+    game.mode === 'coach' ? state.hint :
     toss ? 'Aim • Click to serve' :
     game.phase === 'rally' ? (game.mode === 'keepup' ? 'Space to pass • F to set' :
       'Space  Pass     F  Set     Click  Strike') :

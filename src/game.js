@@ -1,5 +1,6 @@
 // Játéklogika: menük, meccs szabályok, edzés, dekázás, fizika futtatás, ütközés a kezekkel
 import * as THREE from 'three';
+import { Coach } from './coach.js';
 import { ServeParty, targetSequence, utcDay, dailyRecord, finishDaily, drillState } from './drills.js';
 import { Tour, TOUR, KITS, matchStats, starCount } from './tour.js';
 import {
@@ -28,6 +29,7 @@ export class Game {
     Object.assign(this, ctx);
     this.settings = loadSettings();
     this.best = loadBest();
+    this.coach = new Coach(this);
     this.tour = new Tour();
     this.stage = null;
     this.ball.equip(KITS[this.tour.kit]);
@@ -76,6 +78,7 @@ export class Game {
 
   get rival() { return TOUR[this.stage]; }
   get difficulty() {
+    if (this.mode === 'coach') return 'easy';
     if (this.mode === 'challenge' && this.series === 'daily') return 'normal';
     return this.rival?.difficulty ?? this.settings.difficulty;
   }
@@ -294,6 +297,7 @@ export class Game {
       id: 'practice', title: 'Practice',
       subtitle: 'Improve your aim or keep the ball in the air',
       items: [
+        { label: 'Guided Warm-up', primary: true, action: () => this.coach.show() },
         { label: 'Serve Challenge', action: () => this.startChallenge() },
         { label: 'Target Training', action: () => this.startTraining() },
         { label: 'Keep It Up', action: () => this.startKeepup() },
@@ -470,6 +474,7 @@ export class Game {
         ? 'Move under the ball. Keep your hands together\nat waist height to pass or overhead to set.\nSwing one hand forward to spike.'
         : 'Move with WASD. Aim with the mouse.\nSpace to pass, F to set, left click to spike.\nPress E to toss, then click to serve. Esc pauses.',
       items: [
+        { label: 'Guided Warm-up', primary: true, action: () => this.coach.show() },
         ...(this.xr ? [
         { label: 'Hold grip, then release to toss', disabled: true, action: () => {} },
         { label: 'Or pull the trigger to auto-toss', disabled: true, action: () => {} },
@@ -480,7 +485,7 @@ export class Game {
           { label: 'Aim at the red ring in drills', disabled: true },
           { label: 'Court +10 • Ring +30 • Center +50', disabled: true },
         ]),
-        { label: 'Back', primary: true, action: () => this.showMain() },
+        { label: 'Back', action: () => this.showMain() },
       ],
     });
   }
@@ -521,6 +526,7 @@ export class Game {
 
   restartMode() {
     if (this.mode === 'challenge') this.startChallenge(this.series);
+    else if (this.mode === 'coach') this.coach.start();
     else if (this.mode === 'training') this.startTraining();
     else if (this.mode === 'keepup') this.startKeepup();
     else this.startMatch(this.stage);
@@ -795,7 +801,7 @@ export class Game {
     this.ball.vel.copy(v);
 
     this.touchFx(dv, null);
-    this.onPlayerTouch({ kind: kind === 'attack' ? 'hand' : 'platform', desktop: true });
+    this.onPlayerTouch({ kind: kind === 'attack' ? 'hand' : kind === 'set' ? 'set' : 'platform', desktop: true });
   }
 
   // ---------------------------------------------------------------- menü interakció
@@ -1021,8 +1027,9 @@ export class Game {
 
   onPlayerTouch(info) {
     if (this.phase === 'serve' && (this.serveStage === 'float' || this.serveStage === 'toss')) {
-      // adogatás!
+      const tossed = this.serveStage === 'toss';
       this.phase = 'rally';
+      if (this.mode === 'coach' && !tossed) return this.coach.finish(false, 'Toss before hitting');
       this.toast.mesh.visible = false;
       this.servePending = 'player';
       this.touches.player = 1;
@@ -1033,6 +1040,7 @@ export class Game {
       return;
     }
     if (this.phase !== 'rally') return;
+    if (this.mode === 'coach') return this.coach.contact(info.kind);
     if (this.mode === 'keepup') {
       this.keep.count++;
       this.lastToucher = 'player';
@@ -1172,6 +1180,9 @@ export class Game {
     const toAI = prevZ > 0;
     const { w } = this.court;
     const sender = toAI ? 'player' : 'ai';
+    if (this.mode === 'coach' && toAI && (Math.abs(ball.pos.x) > w / 2 + BALL_R * 0.5 || ball.pos.y < this.net.bottom)) {
+      return this.coach.finish(false, 'Aim over the middle of the net');
+    }
     if (this.mode === 'challenge' && toAI) {
       if (Math.abs(ball.pos.x) > w / 2 + BALL_R * 0.5) return this.trainResult(0, 'WIDE');
       if (ball.pos.y < this.net.bottom) return this.trainResult(0, 'UNDER THE NET');
@@ -1198,6 +1209,10 @@ export class Game {
     const { w, d } = this.court;
     const inside = Math.abs(p.x) <= w / 2 + 0.02 && Math.abs(p.z) <= d + 0.02;
     this.ball.showMarker(null);
+    if (this.mode === 'coach') {
+      const hit = this.lastToucher === 'player';
+      return this.coach.finish(hit && inside && p.z < 0, hit ? 'Aim for the far court' : this.coach.hint);
+    }
     if (this.mode === 'keepup') {
       this.keepupOver();
       return;
@@ -1368,6 +1383,7 @@ export class Game {
         if ((this.stuckTime > 3 || this.rallyTime > 240) && this.phase === 'rally') {
           this.stuckTime = 0;
           if (this.mode === 'match') { this.phase = 'point'; this.pointTimer = 1; this.toast.show('REPLAY', '', '#ffffff', 1.2); }
+          else if (this.mode === 'coach') this.coach.finish(false, this.coach.hint);
           else if (this.isDrill) this.trainResult(0, 'RETRY');
           else this.keepupOver();
         }
@@ -1451,7 +1467,7 @@ export class Game {
       this.ball.pos.lerp(fp, Math.min(1, gdt * 6));
       this.ball.vel.set(0, 0, 0);
       this.ball.pos.y += Math.sin(this.time * 3) * 0.0015;
-      if (this.xr) this.collidePlayer(1);
+      if (this.xr && this.mode !== 'coach') this.collidePlayer(1);
     } else if (this.serveStage === 'held' && this.heldBy) {
       this.ball.pos.copy(this.heldBy.palm).add(new THREE.Vector3(0, 0.12, 0));
       this.ball.vel.set(0, 0, 0);
@@ -1538,6 +1554,7 @@ export class Game {
   }
 
   nextAfterPoint() {
+    if (this.mode === 'coach') return this.coach.advance();
     if (this.isDrill) {
       const challenge = this.mode === 'challenge';
       if (this.train.left <= 0) return this.finishDrill();
@@ -1578,6 +1595,8 @@ export class Game {
       else if (this.phase === 'rally') st.hint = `Touches ${this.touches.player}/3  •  Rally ${this.rallyHits}` +
         (this.lastSpeed ? `  •  ${this.lastSpeed} km/h` : '');
       else if (this.phase === 'serve') st.hint = `${this.opponentName} to serve`;
+    } else if (this.mode === 'coach') {
+      st = this.coach.scoreboard();
     } else if (this.mode === 'challenge') {
       const prefix = this.series === 'party' ? `P${this.party.player} • SERVE` : this.series === 'daily' ? 'DAILY' : 'SERVE';
       const detail = this.series === 'party' ? `Bullseyes ${this.train.bullseyes}` :

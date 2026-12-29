@@ -27,6 +27,7 @@ def smoke():
         page.evaluate("window.__game.renderer.setAnimationLoop(null)")
         page.click("#desk-btn")
         page.evaluate(Path("tests/scenarios.js").read_text())
+        page.evaluate(Path("tests/coach.js").read_text())
         page.evaluate(Path("tests/drills.js").read_text())
         page.evaluate(Path("tests/tour.js").read_text())
         page.click("#corner")

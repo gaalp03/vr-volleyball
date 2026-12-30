@@ -18,6 +18,19 @@
   }
   check(tracks.mesh.count === 40, 'Footprint pool must be bounded');
   check(tracks.data.getY(3) === -tracks.data.getY(4), 'Alternating footprints');
+  const ball = g.ball;
+  const {reduced,arcade} = ball;
+  ball.reduced = ball.arcade = false;
+  const position = ball.pos.clone();
+  ball.compress(position.clone().set(.5,1,-1),17);
+  ball.updateVisual(.016,0);
+  check(ball.compression>0 && Math.abs(ball.mesh.matrix.determinant()-1)<1e-5,'Volume-preserving impact');
+  check(position.distanceTo(ball.pos)===0 && position.setFromMatrixPosition(ball.mesh.matrix).distanceTo(ball.pos)<1e-6,'Collision center');
+  for(let i=0;i<10;i++)ball.updateVisual(.016,i*.016);
+  check(!ball.compression && !ball.glow.visible && !ball.trail.visible,'Sport ball recovery');
+  ball.reduced = reduced;
+  ball.arcade = arcade;
+
   const body = g.ai.athlete.rig.body;
   const weights = body.geometry.attributes.skinWeight;
   check(body.skeleton.bones.length === 14, 'Opponent skeleton');

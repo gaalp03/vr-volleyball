@@ -79,10 +79,222 @@ function drawIcon(g, name, x, y, color) {
   g.restore();
 }
 
+const gold = '#ffce3b', navy = '#07182c', white = '#f6faff';
+
+function box(g, x,y,w,h, fill, radius=18, edge=null, weight=2) {
+  roundRect(g,x,y,w,h,radius);
+  g.fillStyle = fill;
+  g.fill();
+  if (edge) {
+    g.lineWidth = weight;
+    g.strokeStyle = edge;
+    g.stroke();
+  }
+}
+
+function type(g, title, x, y, font, color, width, align='left') {
+  g.font = font;
+  g.fillStyle = color;
+  g.textAlign = align;
+  g.textBaseline = 'middle';
+  g.fillText(String(title),x,y,width);
+}
+
+function stripes(g,x,y,size,color) {
+  g.save();
+  g.translate(x,y);
+  g.transform(1,0,-.32,1,0,0);
+  g.fillStyle = color;
+  for (let i=0; i<3; i++) g.fillRect(i*size*.43,0,size*.28,size);
+  g.restore();
+}
+
+// Show a shaded panel pattern using the equipped kit's three colors.
+function kitBall(g, colors,x,y,r) {
+  g.save();
+  g.translate(x,y);
+  g.rotate(-.27);
+  g.scale(r,r);
+  g.beginPath();
+  g.arc(0,0,1,0,Math.PI*2);
+  g.clip();
+  g.fillStyle = colors[1];
+  g.fillRect(-1,-1,2,2);
+  for (let i=0; i<3; i++) {
+    g.rotate(Math.PI*2/3);
+    const panel = new Path2D('M0 0Q-.72 -.37 -.91 -.8L.6 -1.32Q.8 -.24 0 0');
+    g.fillStyle = colors[i];
+    g.fill(panel);
+    g.strokeStyle = '#09122185';
+    g.lineWidth = .018;
+    g.stroke(panel);
+    g.stroke(new Path2D('M-.5 -.26Q.03 -.35 .06 -1.03 M.24 -.09Q.59 -.43 .36 -.97'));
+  }
+  const shade = g.createRadialGradient(-.36,-.48,.06,0,0,1.05);
+  shade.addColorStop(0,'#ffffff97');
+  shade.addColorStop(.4,'#ffffff00');
+  shade.addColorStop(.92,'#06162b80');
+  shade.addColorStop(1,'#ffffff6b');
+  g.fillStyle = shade;
+  g.fillRect(-1,-1,2,2);
+  g.restore();
+}
+
+function drawHome(menu) {
+  const {ctx:g, items, page, hover, art} = menu;
+  const {canvas:{width:W,height:H}} = menu;
+  g.clearRect(0,0,W,H);
+  const bg = g.createLinearGradient(0,0,W,H);
+  bg.addColorStop(0,'#102b47');
+  bg.addColorStop(1,'#051324');
+  box(g,8,8,W-16,H-16,bg,38,'#7091a8');
+  stripes(g,76,68,46,gold);
+  type(g,'BEACH CUP',145,90,`82px ${DISPLAY}`,white,510);
+  const meta = page.meta;
+  type(g,meta.scene, 1610,69,`42px ${DISPLAY}`,gold,730,'right');
+  type(g,meta.score,1610,116,`600 31px ${FONT}`,'#d7e8f4',850,'right');
+
+  function tile(index,x,y,w,h,fill) {
+    menu.regions[index] = {x,y,w,h};
+    const hot = index===hover;
+    box(g,x,y,w,h,hot ? '#224666' : fill,22,hot ? gold : '#3a5873',hot?7:2);
+    return hot;
+  }
+  const x = 56, y = 172, w = 673, h = 628;
+  tile(0,x,y,w,h,navy);
+  g.save();
+  roundRect(g,x,y,w,h,22);
+  g.clip();
+  if (art.naturalWidth) {
+    const sw = art.naturalHeight*w/h;
+    g.drawImage(art,(art.naturalWidth-sw)*.89,0,sw,art.naturalHeight,x,y,w,h);
+  }
+  const fade = g.createLinearGradient(0,y,0,y+h);
+  fade.addColorStop(0,'#06172e00');
+  fade.addColorStop(.35,'#06172e0a');
+  fade.addColorStop(.77,'#041429f4');
+  fade.addColorStop(1,'#041429');
+  g.fillStyle = fade;
+  g.fillRect(x,y,w,h);
+  box(g,x+28,y+28,224,66,'#091a32e8',13);
+  drawIcon(g,'Beach Tour',x+70,y+62,gold);
+  type(g,'CAREER',x+112,y+62,`37px ${DISPLAY}`,white,124);
+  type(g,items[0].label.toUpperCase(),x+34,y+h-212,`100px ${DISPLAY}`,white,w-62);
+  type(g,meta.tour,x+38,y+h-137,`600 36px ${FONT}`,'#e0ebf9',w-70);
+  g.fillStyle = hover===0 ? '#fff1aa' : gold;
+  g.fillRect(x,y+h-92,w,96);
+  type(g,meta.cta,x+38,y+h-45,`50px ${DISPLAY}`,navy,w-154);
+  type(g,'→',x+w-34,y+h-47,`bold 65px ${FONT}`,navy,72,'right');
+  g.restore();
+  if (hover===0) {
+    roundRect(g,x,y,w,h,22);
+    g.strokeStyle=gold;
+    g.lineWidth=7;
+    g.stroke();
+  }
+
+  const accents = ['#ffce3b','#53e4ce','#ff987e','#82c4ff'];
+  for (let j=0; j<4; j++) {
+    const item = items[j+1];
+    const ax = 751+(j%2)*447, ay = y+Math.floor(j/2)*324;
+    const accent = accents[j];
+    const hot = tile(j+1,ax,ay,425,304,'#132f4d');
+    g.save();
+    roundRect(g,ax,ay,425,304,22);
+    g.clip();
+    g.translate(ax+66,ay+70);
+    g.scale(1.42,1.42);
+    drawIcon(g,item.label,0,0,hot ? gold : accent);
+    g.restore();
+    g.save();
+    g.globalAlpha = hot ? .35 : .11;
+    stripes(g,ax+327,ay+3,89,accent);
+    g.restore();
+    type(g,item.label.toUpperCase(),ax+34,ay+166,`62px ${DISPLAY}`,white,365);
+    type(g,item.note,ax+36,ay+239,`600 35px ${FONT}`,'#c7daee',360);
+  }
+
+  const count = items.length-5;
+  const span = (W-112+16)/count;
+  for (let i=5;i<items.length;i++) {
+    const ax = x+(i-5)*span, ay = 826, item = items[i];
+    const hot = tile(i,ax,ay,span-16,122,'#0e243e');
+    if (item.label==='Ball Locker') kitBall(g,meta.colors,ax+60,ay+61,34);
+    else drawIcon(g,item.label,ax+60,ay+61,hot ? gold : '#a9cbdf');
+    type(g,item.value || item.label,ax+107,ay+62,`bold 39px ${FONT}`,white,span-142);
+  }
+  const lines = page.subtitle.split('\n');
+  lines.forEach((s,i)=>type(g,s,W/2,1027+(i-(lines.length-1)/2)*44,`600 34px ${FONT}`,'#c1d9e8',W-124,'center'));
+  menu.tex.needsUpdate = true;
+}
+
+function drawChart(g,chart,offset) {
+  g.save();
+  g.translate(0,offset);
+  const dots = chart.visible;
+  const total = dots.length, inside = dots.filter(d=>d.inside).length;
+  box(g,64,236,896,452,'#06172b',22);
+  box(g,141,303,742,320,'#20425a',2,'#99bcce',4);
+  g.fillStyle = '#ffffff';
+  g.fillRect(507,285,10,356);
+  const blue = '#62dffc', red = '#ff8b79';
+  for (const point of dots) {
+    // The left baseline is the local player's end. Clamp long misses to
+    // the outer margin, preserving whether the landing was in bounds.
+    const x = 512 - THREE.MathUtils.clamp(point.z,-1.13,1.13)*371;
+    const y = 463 + THREE.MathUtils.clamp(point.x,-1.26,1.26)*160;
+    const color = point.hitter==='player' ? blue : red;
+    g.beginPath();
+    g.arc(x,y,13,0,Math.PI*2);
+    g.strokeStyle = '#021629';
+    g.lineWidth = 6;
+    g.stroke();
+    if (point.inside) { g.fillStyle=color; g.fill(); }
+    else { g.strokeStyle=color; g.lineWidth=5; g.stroke(); }
+  }
+  type(g,'Your touch',72,743,`bold 34px ${FONT}`,blue,215);
+  type(g,'Opponent',950,743,`bold 34px ${FONT}`,red,200,'right');
+  type(g,`${inside} in   /   ${total-inside} out`,512,743,`bold 38px ${FONT}`,white,415,'center');
+  g.restore();
+}
+
 export class MenuPanel {
   constructor() {
     const p = makeCanvasPlane(1024, 1280, 1.05, { depthTest: false, renderOrder: 50, gain: 1.2 });
     Object.assign(this, p);
+    // Keep a single raycast target. Swap only its geometry and canvas
+    // between the mode selector and compact secondary pages.
+    const wide = makeCanvasPlane(1680,1120,1.94,{depthTest:false,renderOrder:50});
+    const surface = ({canvas,ctx,tex,width,height,mesh}) => {
+      mesh.material.toneMapped = false;
+      mesh.material.color.setScalar(1);
+      return {canvas,ctx,tex,width,height,geometry:mesh.geometry,material:mesh.material};
+    };
+    this.compact = surface(p);
+    this.wide = surface(wide);
+    this.art = document.getElementById('key-art');
+    this.art.addEventListener('load', () => { if (this.page) this.draw(); });
+    this.regions = [];
+    // A small cursor lives on the panel, so a ray remains visible over
+    // opaque UI. Moving it never repaints the 1680 px menu texture.
+    const cursor = document.createElement('canvas');
+    cursor.width = cursor.height = 64;
+    const c = cursor.getContext('2d');
+    for (const [radius, color] of [[30,'#06152c'],[24,'#ffffff'],[16,'#07142b'],[10,'#ffce3b']]) {
+      c.beginPath(); c.arc(32,32,radius,0,Math.PI*2); c.fillStyle=color; c.fill();
+    }
+    const cursorMap = new THREE.CanvasTexture(cursor);
+    cursorMap.colorSpace = THREE.SRGBColorSpace;
+    const cursorGeo = new THREE.PlaneGeometry(.032,.032);
+    this.pointers = [0,1].map(() => {
+      const cursor = new THREE.Mesh(cursorGeo,new THREE.MeshBasicMaterial({
+        map:cursorMap,transparent:true,depthWrite:false,depthTest:false,toneMapped:false,
+      }));
+      cursor.renderOrder = 52;
+      cursor.visible = false;
+      this.mesh.add(cursor);
+      return cursor;
+    });
     this.items = [];
     this.hover = -1;
     this.page = null;
@@ -93,7 +305,24 @@ export class MenuPanel {
     document.fonts.ready.then(() => { if (this.page) this.draw(); });
   }
 
+  point(hand, hit) {
+    const marker = this.pointers[hand.index];
+    marker.visible = Boolean(hit);
+    if (!hit) return;
+    marker.position.set((hit.uv.x-.5)*this.width,(hit.uv.y-.5)*this.height,.003);
+    const valid = hit.index>=0 && !this.items[hit.index].disabled;
+    marker.material.opacity = valid ? 1 : .53;
+    marker.scale.setScalar(hand.selecting ? .76 : 1);
+  }
+
   show(page) {
+    for (const p of this.pointers) p.visible = false;
+    const layout = page.id === 'main' && (page.meta.xr || window.innerWidth >= window.innerHeight)
+      ? this.wide : this.compact;
+    const {geometry, material, ...surface} = layout;
+    this.mesh.geometry = geometry;
+    this.mesh.material = material;
+    Object.assign(this,surface);
     this.page = page;
     this.items = page.items;
     this.hover = -1;
@@ -113,7 +342,7 @@ export class MenuPanel {
     g.textBaseline = 'middle';
     stats.forEach(([value, name], i) => {
       const x = 176 + i * 224;
-      g.fillStyle = '#19294c';
+      g.fillStyle = '#143450';
       roundRect(g, x - 106, top, 212, 150, 16);
       g.fill();
       g.fillStyle = '#ffd252';
@@ -135,17 +364,7 @@ export class MenuPanel {
     if (it.colors) {
       // Preview all three panel colors without allocating a 3D model per row.
       g.fillText(it.label, x + 135, y);
-      g.save();
-      g.translate(x + 75, y);
-      g.rotate(-0.55);
-      g.beginPath();
-      g.arc(0, 0, 32, 0, Math.PI * 2);
-      g.clip();
-      it.colors.forEach((c, i) => {
-        g.fillStyle = c;
-        g.fillRect(-34, -33 + 22 * i, 68, 22);
-      });
-      g.restore();
+      kitBall(g,it.colors,x+75,y,37);
     } else {
       g.fillStyle = it.accent;
       roundRect(g, x + 20, y - 27, 11, 54, 6);
@@ -169,65 +388,52 @@ export class MenuPanel {
     const g = this.ctx;
     const W = this.canvas.width, Hc = this.canvas.height;
     const page = this.page;
+    this.regions.length = 0;
+    if (this.canvas === this.wide.canvas) return drawHome(this);
     const n = this.items.length;
     const subLines = page.subtitle ? String(page.subtitle).split('\n') : [];
     const subTop = 188 - (subLines.length - 1) * 21;
     this.top = Math.max(236, subLines.length ? subTop + subLines.length * 42 + 8 : 200);
     if (page.stats) this.top += 200;
     if (page.id === 'review') this.top = 668;
+    if (page.chart) this.top = 808;
     const footH = page.footer ? 74 : 34;
     this.rowH = Math.min(104, Math.floor((Hc - 30 - this.top - footH) / Math.max(1, n)));
     const k = this.rowH / 104;
     const used = this.top + n * this.rowH + footH;
+    const offset = page.id==='review' ? 0 : Math.max(0, Math.floor((Hc-used)/2)-10);
+    this.top += offset;
     g.clearRect(0, 0, W, Hc);
 
     g.save();
-    const bg = g.createLinearGradient(0, 0, W * 0.6, used);
-    bg.addColorStop(0, '#162955');
-    bg.addColorStop(0.35, '#0a1537');
-    bg.addColorStop(1, '#060a24');
-    g.fillStyle = bg;
-    roundRect(g, 20, 20, W - 40, used - 12, 42);
-    g.fill();
-    g.lineWidth = 3;
-    g.strokeStyle = '#6680aa';
-    g.stroke();
-    g.clip();
-    // Echo the slanted gold stripes on the launch screen.
-    g.transform(1, 0, -0.37, 1, 0, 0);
-    for (let i = 0; i < 3; i++) {
-      g.fillStyle = ['#ffcc39', '#ffed91', '#fff6db'][i];
-      g.fillRect(88 + i * 27, 20, 17, 100);
-      g.fillStyle = '#ffffff0b';
-      g.fillRect(910 + i * 64, 20, 43, 216);
+    g.translate(0,offset);
+    const bg = g.createLinearGradient(0, 0, W * .6, used);
+    bg.addColorStop(0, '#112e49');
+    bg.addColorStop(1, '#06172b');
+    box(g,20,20,W-40,used-12,bg,35,'#7494ac',3);
+    stripes(g,90,67,55,gold);
+    type(g,page.title.toUpperCase(),181,95,`86px ${DISPLAY}`,white,W-244);
+    if (subLines.length) {
+      subLines.forEach((ln, i) => type(g,ln,68,subTop + i*42,`500 36px ${FONT}`,'#d2e8fa',W-136));
     }
     g.restore();
 
-    g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `92px ${DISPLAY}`;
-    g.fillStyle = '#fff';
-    g.fillText(page.title.toUpperCase(), W / 2, 97, W - 292);
-    if (subLines.length) {
-      g.fillStyle = '#cfe6ff';
-      g.font = `500 36px ${FONT}`;
-      subLines.forEach((ln, i) => g.fillText(ln, W / 2, subTop + i * 42, W - 100));
-    }
-
-    // gombok
+    if (page.chart) drawChart(g,page.chart,offset);
     if (page.stats) this.drawStats(page.stats);
     this.items.forEach((it, i) => {
       const y = this.top + i * this.rowH;
       const bh = this.rowH - 16, x0 = 64, bw = W - 128;
+      this.regions[i] = {x:x0,y,w:bw,h:bh};
       const hov = i === this.hover && !it.disabled;
       g.save();
       const active = it.primary || hov;
-      const txt = it.disabled ? '#a7bddc' : active ? '#080e2a' : '#f3f7ff';
-      g.fillStyle = it.disabled ? '#12203d' : hov ? '#e5f7ff' : it.primary ? '#ffcc36' : '#1c2c50';
+      const txt = it.disabled ? '#aec5da' : active ? navy : white;
+      g.fillStyle = it.disabled ? '#0d2136' : hov ? '#dcf8ff' : it.primary ? gold : '#173653';
       roundRect(g, x0, y, bw, bh, 16);
       g.fill();
       if (!active && !it.disabled) {
-        g.strokeStyle = '#486188';
+        g.strokeStyle = '#40617e';
         g.lineWidth = 2;
         g.stroke();
       }
@@ -256,6 +462,11 @@ export class MenuPanel {
         }
       } else if (it.event || it.colors) {
         this.drawTourRow(it, x0, cy, bw, txt);
+      } else if (it.complete !== undefined) {
+        const color = hov ? navy : it.complete ? gold : '#abc8dd';
+        type(g,it.complete ? '★' : '☆',x0+66,cy,'48px Arial',color,64,'center');
+        type(g,it.label.toUpperCase(),x0+123,cy,`50px ${DISPLAY}`,txt,470);
+        type(g,it.value,x0+bw-44,cy,`bold 44px ${FONT}`,hov ? navy : gold,210,'right');
       } else if (it.earned !== undefined) {
         g.textAlign = 'left';
         g.fillStyle = it.earned ? '#ffd45c' : '#c1d5eb';
@@ -280,6 +491,8 @@ export class MenuPanel {
         };
         tri(vx + 36, 1);
         tri(vx - vw - 30, -1);
+        // Keep the entire back arrow clickable even for short values.
+        this.regions[i].backEdge = vx-vw-12;
       } else {
         g.textAlign = 'center';
         g.fillText(it.label, W / 2, cy, bw - 48);
@@ -299,11 +512,29 @@ export class MenuPanel {
     if (!uv) return -1;
     const x = uv.x * this.canvas.width;
     const y = (1 - uv.y) * this.canvas.height;
-    if (x < 64 || x > this.canvas.width - 64) return -1;
-    const i = Math.floor((y - this.top) / this.rowH);
-    if (i < 0 || i >= this.items.length) return -1;
-    if ((y - this.top) % this.rowH > this.rowH - 16) return -1;
-    return i;
+    return this.regions.findIndex(b => x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);
+  }
+
+  center(index) {
+    const b = this.regions[index];
+    return { x:(b.x+b.w/2)/this.canvas.width, y:1-(b.y+b.h/2)/this.canvas.height };
+  }
+
+  navigate(dx,dy) {
+    const ids = this.items.map((it,i)=>it.disabled ? -1 : i).filter(i=>i>=0);
+    if (!ids.length) return;
+    if (!ids.includes(this.hover)) return this.setHover(ids[0]);
+    const start = this.center(this.hover);
+    let best = Infinity, next = this.hover;
+    for (const id of ids) {
+      const target = this.center(id);
+      const x = (target.x-start.x)*this.width, y = (target.y-start.y)*this.height;
+      const along = x*dx+y*dy, across = Math.abs(x*dy-y*dx);
+      if (along <= .001) continue;
+      const cost = along+across*1.6;
+      if (cost < best) { best=cost; next=id; }
+    }
+    return this.setHover(next);
   }
 
   setHover(i) {
@@ -312,7 +543,10 @@ export class MenuPanel {
   }
 
   /** Bal/jobb oldali kattintás – értékek visszaléptetéséhez. */
-  sideAt(uv) { return uv && uv.x < 0.5 ? -1 : 1; }
+  sideAt(uv) {
+    const b = this.regions[this.itemAt(uv)];
+    return uv && uv.x*this.canvas.width < (b?.backEdge ?? this.canvas.width/2) ? -1 : 1;
+  }
 }
 
 // LED fal: a vászon tartalma pixelenként (LED pontokként) jelenik meg, távolról simán összemosódik
@@ -422,25 +656,19 @@ export class Scoreboard {
       g.restore();
     };
     if (state.kind === 'match') {
-      // csapat panelek
-      const team = (x, label, col, bgc) => {
-        const grd = g.createLinearGradient(0, 20, 0, 300);
-        grd.addColorStop(0, bgc);
-        grd.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = grd;
-        roundRect(g, x - 200, 20, 400, 290, 30);
-        g.fill();
-        glowText(label, x, 62, `60px ${DISPLAY}`, col, 4);
+      const panel = (x,label,score,color,serving) => {
+        box(g,x,15,350,253,'#0c2036',16);
+        g.fillStyle = color;
+        g.fillRect(x+12,15,326,10);
+        type(g,label,x+175,67,`62px ${DISPLAY}`,color,297,'center');
+        type(g,score,x+175,171,`172px ${DISPLAY}`,white,207,'center');
+        if (serving) ballIcon(g,x+305,174,23);
       };
-      team(222, 'YOU', '#5fe0ff', 'rgba(20,110,200,0.55)');
-      team(802, state.opponent, '#ff7a5c', 'rgba(200,50,30,0.55)');
-      glowText(String(state.p), 222, 196, `188px ${DISPLAY}`, '#ffffff', 6);
-      glowText(String(state.a), 802, 196, `188px ${DISPLAY}`, '#ffffff', 6);
-      glowText('SETS', 512, 70, `800 40px ${FONT}`, '#ffd25a', 10);
-      glowText(`${state.ps} : ${state.as}`, 512, 135, `900 76px ${FONT}`, '#ffd25a', 16);
-      glowText(`${state.target} pts`, 512, 205, `600 34px ${FONT}`, '#cfe6ff', 6);
-      // adogató jelző
-      ballIcon(g, state.server === 'player' ? 222 + 155 : 802 - 155, 196, 22);
+      panel(8,'YOU',state.p,'#67d9ff',state.server==='player');
+      panel(666,state.opponent,state.a,'#ff8b72',state.server==='ai');
+      type(g,'SETS',512,60,`48px ${DISPLAY}`,gold,255,'center');
+      type(g,`${state.ps}  –  ${state.as}`,512,133,`bold 72px ${FONT}`,white,272,'center');
+      type(g,state.situation || `TO ${state.target}`,512,223,`53px ${DISPLAY}`,gold,277,'center');
     } else {
       glowText(state.title, 512, 66, `64px ${DISPLAY}`, '#ffd25a', 5);
       glowText(state.big, 512, 172, `108px ${DISPLAY}`, '#ffffff', 6);
@@ -459,7 +687,7 @@ export class Scoreboard {
       const lines = state.hint.split('\n');
       lines.forEach((ln, i) => glowText(ln, 512, 330 + i * 40 - (lines.length - 1) * 20, `700 36px ${FONT}`, '#9dffc0', 8));
     } else {
-      glowText('BEACH CUP', 512, 334, `54px ${DISPLAY}`, '#ffd243', 5);
+      glowText('BEACH CUP   /   PRO SERIES', 512, 334, `51px ${DISPLAY}`, '#ffd243', 2);
     }
     this.tex.needsUpdate = true;
   }
@@ -484,30 +712,12 @@ export class Toast {
     const g = this.ctx;
     g.clearRect(0, 0, 1024, 256);
     g.save();
-    const bg = g.createLinearGradient(0, 30, 0, 230);
-    bg.addColorStop(0, 'rgba(8, 14, 32, 0.8)');
-    bg.addColorStop(1, 'rgba(30, 10, 44, 0.8)');
-    g.fillStyle = bg;
-    roundRect(g, 26, 30, 972, 196, 98);
-    g.fill();
-    g.lineWidth = 5;
-    g.strokeStyle = color;
-    g.shadowColor = color;
-    g.shadowBlur = 6;
-    g.stroke();
+    box(g,26,30,972,196,'#05172def',24);
+    stripes(g,76,63,38,color);
+    type(g,text,512,sub ? 104 : 128,`${sub ? 90 : 108}px ${DISPLAY}`,color,748,'center');
     g.restore();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    const y = sub ? 104 : 128;
-    g.font = `${sub ? 90 : 112}px ${DISPLAY}`;
-    g.save();
-    g.shadowColor = color;
-    g.shadowBlur = 8;
-    g.fillStyle = color;
-    g.fillText(text, 512, y, 890);
-    g.restore();
-    g.fillStyle = 'rgba(255,255,255,0.5)';
-    g.fillText(text, 512, y, 890);
     if (sub) {
       g.font = `600 44px ${FONT}`;
       g.fillStyle = '#e8eefc';
@@ -523,8 +733,8 @@ export class Toast {
     if (!this.mesh.visible) return;
     this.timer -= dt;
     this.age += dt;
-    const x = Math.min(1, this.age / 0.38);
-    const k = this.reduced ? 1 : 0.45 + 0.55 * backOut(x);
+    const x = Math.min(1, this.age / 0.25);
+    const k = this.reduced ? 1 : 0.84 + 0.16 * backOut(x);
     const scale = k * (this.size || 1);
     this.mesh.scale.set(scale, scale, 1);
     this.mesh.material.opacity = Math.min(1, this.timer * 3.5, this.age * 8);

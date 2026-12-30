@@ -15,25 +15,34 @@
   <div id="app"></div>
   <div id="crosshair" class="hidden"></div>
   <div id="hud" hidden>
-    <aside><div id="caption"></div><strong id="score"></strong></aside>
+    <aside><div id="caption"></div><strong id="score"></strong><div id="play-state"></div></aside>
     <canvas id="radar" width="200" height="340" aria-label="Court map"></canvas>
     <div id="direction" hidden>➤</div>
     <div id="hint"></div>
   </div>
   <button id="corner" class="hidden">‹ Home</button>
   <main id="overlay">
+    <img id="key-art" src="./assets/beach.png" alt="" fetchpriority="high">
     <header>
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M24 24Q15 14 29 4M24 24Q37 21 40 37M24 24Q20 38 5 32M12 41Q26 40 31 25M44 21Q36 12 21 16M14 6Q6 16 17 32"/></svg>
       Beach Cup
       <button onclick="document.querySelector('dialog').showModal()">How to play <span>?</span></button>
     </header>
     <section>
-      <div class="tag" id="tour-progress">Beach Tour</div>
+      <div class="brand-line">Beach Cup <span></span> Pro Series</div>
       <h1>VR<br><em>Volleyball</em></h1>
+      <div class="setup">
+      <div class="selector"><div class="label">Court size</div>
       <div class="courts" role="group" aria-label="Court size">
         <button data-court="small">Room scale</button>
         <button data-court="full">Full court · 16 × 8 m</button>
-      </div>
+      </div></div>
+      <div class="selector"><div class="label">Lighting</div>
+      <div class="courts" role="group" aria-label="Lighting">
+        <button data-time="day">Day</button>
+        <button data-time="sunset">Sunset</button>
+        <button data-time="night">Night</button>
+      </div></div></div>
       <div class="actions">
         <button id="vr-btn" disabled><svg viewBox="0 0 24 24"><path d="M5 5h14q3 0 3 4v7q0 3-4 3c-3 0-3-4-6-4s-3 4-6 4q-4 0-4-3V9q0-4 3-4Z"/><path d="M6 11h2m8 0h2"/></svg>Enter VR</button>
         <button id="desk-btn" disabled><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Play on desktop</button>
@@ -41,12 +50,12 @@
       <p id="vr-status" role="status">Loading the court…</p>
     </section>
     <footer>
-      <div class="tag">Personal bests</div>
+      <div class="tag" id="tour-progress">Beach Tour</div>
       <div class="records">
         <div>Match wins<strong id="wins">–</strong></div>
-        <div>Serve challenge<strong id="challenge">–</strong></div>
-        <div>Target training<strong id="training">–</strong></div>
-        <div>Keep it up<strong id="keepup">–</strong></div>
+        <div>Best serve score<strong id="challenge">–</strong></div>
+        <div>Best target score<strong id="training">–</strong></div>
+        <div>Best keep-ups<strong id="keepup">–</strong></div>
       </div>
     </footer>
   </main>
@@ -58,9 +67,13 @@
     <p>Pull the trigger to toss, or hold grip and release. Swing to serve. Bring both hands together at waist height to pass or overhead to set. Swing one hand to spike.</p>
     Press A/X or hold both pinches to pause. Press the thumbstick to recenter. On a full court, use the stick for extra reach.
     <h3>Desktop</h3>
-    Move with WASD and aim with the mouse. Press E to toss, then left click to strike. Space passes, F sets and Esc pauses.
+    Move with WASD and aim with the mouse. Press E to toss, then left click to strike. Space passes, F sets and Esc pauses. Use the arrow keys to navigate menus, Enter to select and Esc to go back.
     <h3>Beach Tour</h3>
     Defeat five rivals to win the cup. Earn one star for a win, one for winning with an ace, and one for winning by three or more points. Your score saves after each point. Equip your rewards in the Ball Locker.
+    <h3>Pressure Play</h3>
+    Under Practice, try to close out a lead, break a tie or save match point. These are separate single-set challenges.
+    <h3>Shot Chart</h3>
+    Open the chart from Pause or a match result. Blue marks your last touch, coral marks the opponent’s. A hollow circle means the ball landed out.
     <h3>Rally Review</h3>
     After a point, pause during a match or open the final scorecard. Select Rally Review to see the last point or the rally with the most touches. Switch between quarter, half and full speed.
     <h3>Serve Party and Daily Targets</h3>

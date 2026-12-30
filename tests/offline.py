@@ -16,6 +16,7 @@ def run(path):
         page.wait_for_function('!!window.__game', timeout=140000)
         page.evaluate('window.__game.renderer.setAnimationLoop(null)')
         page.click('#desk-btn')
+        assert all(page.evaluate("window.__game.audio.samples")), "Bundled audio decode failed"
         page.evaluate("""() => {
             const g=window.__game;
             g.desktop.dom.requestPointerLock = () => Promise.reject(new Error('Blocked for test'));

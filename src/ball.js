@@ -192,6 +192,10 @@ export class Ball {
     this.matNormal = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.57 });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 48, 32), this.matHigh);
     scene.add(this.mesh);
+    this.mesh.matrixAutoUpdate = false;
+    this.impactNormal = new THREE.Vector3();
+    this.compression = 0;
+    this.deformation = new THREE.Matrix4();
 
     // kontakt árnyék (mindig) – a valódi árnyék mellett is segít a magasság becslésében
     this.shadow = new THREE.Mesh(
@@ -274,7 +278,37 @@ export class Ball {
     if (!v) { this.marker.visible = false; this.trail.visible = false; this.glow.visible = false; }
   }
 
+  // Deform the visual shell along the impact normal in world space.
+  // Keep the sphere collider, flight solver and texture spin independent.
+  compress(normal,speed) {
+    if (normal.lengthSq()<1e-8 || this.reduced) return;
+    this.impactNormal.copy(normal).normalize();
+    this.compression = Math.min(.117, speed*.007);
+    this.contactAge = 0;
+  }
+
+  updateShell(dt) {
+    this.mesh.updateMatrix();
+    if (!this.compression || this.reduced) return;
+    const t = this.contactAge;
+    const squeeze = this.compression*Math.exp(-52*t)*Math.cos(86*t);
+    const axial = 1-squeeze;
+    const radial = 1/Math.sqrt(axial);
+    const k = axial-radial;
+    const {x,y,z} = this.impactNormal;
+    const m = this.deformation.set(
+      radial+k*x*x, k*x*y, k*x*z, 0,
+      k*y*x, radial+k*y*y, k*y*z, 0,
+      k*z*x, k*z*y, radial+k*z*z, 0,
+      0,0,0,1
+    );
+    this.mesh.matrix.premultiply(m).setPosition(this.pos);
+    this.contactAge += dt;
+    if (this.contactAge>.108) this.compression=0;
+  }
+
   resetTrail() {
+    this.compression = 0;
     for (const p of this.trailPts) p.copy(this.pos);
     this.trailAlpha = 0;
   }
@@ -293,6 +327,7 @@ export class Ball {
     this.mesh.position.copy(this.pos);
     const w = this.spin.length();
     if (w > 1e-3) this.mesh.rotateOnWorldAxis(_axis.copy(this.spin).divideScalar(w), w * dt);
+    this.updateShell(dt);
     const h = Math.max(0, this.pos.y - BALL_R);
     const s = 0.22 + h * 0.06;
     this.shadow.scale.set(s, s, 1);
@@ -304,7 +339,7 @@ export class Ball {
       this.marker.scale.set(p, p, 1);
     }
 
-    if (this.reduced || !this.mesh.visible) {
+    if (!this.arcade || this.reduced || !this.mesh.visible) {
       this.glow.visible = this.trail.visible = false;
       this.trailAlpha = 0;
       return;

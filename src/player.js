@@ -351,6 +351,11 @@ export class DesktopControls {
     window.addEventListener('blur', () => { this.keys = {}; });
     window.addEventListener('keydown', (e) => {
       if (!this.enabled) return;
+      if (!this.captureWanted && (e.code.startsWith('Arrow') || e.code==='Enter')) {
+        e.preventDefault();
+        if (!e.repeat) this.emit('navigate', e.code);
+        return;
+      }
       this.keys[e.code] = true;
       if (e.repeat) return;
       if (e.code === 'Space') { this.emit('bump'); e.preventDefault(); }

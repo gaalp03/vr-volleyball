@@ -13,7 +13,7 @@ import { GameAudio } from './audio.js';
 import { FX } from './fx.js';
 import { updateHud } from './hud.js';
 import { Game } from './game.js';
-import { loadSettings, resolveQuality } from './config.js';
+import { loadSettings, saveSettings, resolveQuality } from './config.js';
 
 const params = new URLSearchParams(location.search);
 const settings0 = loadSettings();
@@ -104,9 +104,24 @@ for (const button of courts) {
   button.addEventListener('click', () => game.setCourtMode(button.dataset.court));
 }
 
+const lighting = document.querySelectorAll('[data-time]');
+function showLighting() {
+  for (const button of lighting) button.setAttribute('aria-pressed', String(button.dataset.time === world.timeMode));
+}
+for (const button of lighting) {
+  button.addEventListener('click', () => {
+    game.settings.time = button.dataset.time;
+    saveSettings(game.settings);
+    if (game.settings.time !== world.timeMode) world.setTimeOfDay(game.settings.time);
+    fx.setNight(world.timeMode === 'night');
+    showLighting();
+  });
+}
+
 function refreshRecords() {
+  showLighting();
   document.getElementById("tour-progress").textContent =
-    `Beach Tour   •   ${game.tour.cleared}/5 wins   •   ${game.tour.stars}/15 stars`;
+    `Beach Tour   •   ${game.tour.cleared}/5 rivals   •   ${game.tour.stars}/15 stars`;
   for (const key of ['wins', 'challenge', 'training', 'keepup']) {
     document.getElementById(key).textContent = game.best[key];
   }
@@ -169,6 +184,7 @@ corner.addEventListener('click', () => {
   desktop.unlock();
   game.showMain();
   refreshRecords();
+  audio.setForeground(false);
   overlay.classList.remove('hidden');
   corner.classList.add('hidden');
 });
@@ -192,6 +208,7 @@ async function onSessionStarted(s) {
 function onSessionEnded() {
   session = null;
   refreshRecords();
+  audio.setForeground(false);
   overlay.classList.remove('hidden');
   game.onXREnd();
 }
@@ -199,13 +216,16 @@ function onSessionEnded() {
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && game.isPlaying()) game.pause();
   if (document.hidden) game.timing.tick(0, false);
-  audio.listener?.setMasterVolume(document.hidden ? 0 : 1);
+  audio.setForeground(!document.hidden && (game.xr || desktop.enabled));
 });
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  if (!game.xr && game.menu.visible) game.placeMenu();
+  if (!game.xr && game.menu.visible) {
+    if (game.menu.page.id==='main') game.menu.show(game.menu.page);
+    game.placeMenu();
+  }
   renderer.setSize(window.innerWidth, window.innerHeight);
   if (composer) composer.setSize(window.innerWidth, window.innerHeight);
 });

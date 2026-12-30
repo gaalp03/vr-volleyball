@@ -18,8 +18,8 @@ def data(mime, content):
 def pack():
     page = (ROOT / 'index.html').read_text(encoding='utf-8')
     css = (ROOT / 'src/lobby.css').read_text(encoding='utf-8')
-    for asset, mime in [('barlow.ttf', 'font/ttf'), ('beach.png', 'image/png')]:
-        css = css.replace('../assets/' + asset, data(mime, (ROOT/'assets'/asset).read_bytes()))
+    css = css.replace('../assets/barlow.ttf', data('font/ttf', (ROOT/'assets/barlow.ttf').read_bytes()))
+    page = page.replace('./assets/beach.png', data('image/png', (ROOT/'assets/beach.png').read_bytes()))
     page = page.replace('<link rel="stylesheet" href="./src/lobby.css">', '<style>' + css + '</style>')
     modules = {}
     for folder in ['src', 'vendor/three']:
@@ -31,6 +31,13 @@ def pack():
                     raise FileNotFoundError(target)
                 return match[1] + PREFIX + target
             code = path.read_text(encoding='utf-8')
+            if name == 'src/audio.js':
+                for asset in sorted((ROOT / 'assets/sound').iterdir()):
+                    key = './assets/sound/' + asset.name
+                    mime = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav'}[asset.suffix]
+                    if key not in code:
+                        raise ValueError(f'Unused audio asset {key}')
+                    code = code.replace(key, data(mime, asset.read_bytes()))
             if name == 'src/coast.js':
                 for asset in sorted((ROOT / 'assets/coast').iterdir()):
                     key = './assets/coast/' + asset.name

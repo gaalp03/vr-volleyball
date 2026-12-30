@@ -14,6 +14,8 @@ Clear your play area, set your headset boundary and check the selected court bef
 
 **Room scale** uses the reported play area when available. Auto falls back to a 3.5 × 3 m half-court. Choose a smaller size in Settings if needed. **Full court** uses a 16 × 8 m court and enables stick movement in VR. Use controllers for full-court movement. Hand tracking works best on a small court.
 
+Choose **Day**, **Sunset** or **Night** on the launcher to set the lighting for play. The cover illustration stays the same. In the headset, aim at a tile and press the trigger or pinch to enter a mode. The circular cursor shows the point of selection. On desktop, use the mouse or arrow keys and Enter. Press Esc to return from a submenu.
+
 ## Choose a mode
 
 | Mode | Goal |
@@ -22,11 +24,16 @@ Clear your play area, set your headset boundary and check the selected court bef
 | Quick Match | Choose Easy, Normal or Hard, a points target of 11, 15, 21 or 25 and a single set or best of three. Win each set by two. |
 | Daily Targets | Take 10 serves at a repeatable sequence on Normal. A new course starts at midnight UTC. Finish on consecutive days to build a streak. |
 | Serve Party | Two to four players take turns on one device. Each player gets the same five targets. Bullseyes break a points tie. Equal bullseye counts share the win. |
+| Pressure Play | Open Practice to play a one-set finish to 11. Close out a 10–9 lead against Rio, break a 10–10 tie against Kai or come back from 8–10 against Blaze. Win by two. Each scenario awards its own persistent star. |
 | Practice | Try the warm-up, take 10 serves in Serve Challenge, return 20 feeds in Target Training or count consecutive touches in Keep It Up. |
 
 A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center. Only the highest applicable score counts. The on-target total includes bullseyes. Serve modes allow one strike per toss. Return machine feeds in up to three touches.
 
 **Beach Tour** awards a star for a win, one for winning with an ace and one for winning by three or more points. Accumulate all 15 stars across repeat victories. Select **Ball Locker** to equip a reward. Unfinished Tour matches save after each point. Return to the same rival and select **Continue** to resume. Settings, records and progress use local browser storage on the same origin. Clearing site data clears progress. Storage-restricted browsers may only keep progress for the current session.
+
+**Pressure Play** uses each rival’s normal tactics. You serve against Rio and receive against Kai and Blaze. The scenarios keep Tour progress, ordinary match wins, difficulty and set preferences separate.
+
+**Shot Chart** appears in Pause and match results after a ball lands. It shows the last 60 landings in the current match session. Filter by the player who last touched the ball. Blue marks your touch and coral marks the opponent’s. A hollow circle denotes an out ball. Long misses appear at the outer edge. The chart clears when you restart or load a match.
 
 **Rally Review** is available from Pause after a completed point and from the match recap. Watch the last point or the rally with the most touches from above and from the side. Switch between 0.25×, 0.5× and 1× speed. The board keeps up to the last 24 seconds of each highlighted rally in memory. It uses ball and player positions without recording video or sound. Replays do not carry over to a saved match.
 
@@ -47,7 +54,7 @@ With controllers the avatar uses an open hand aligned to each grip. With WebXR h
 
 On desktop, the reticle turns green in striking range. An arrow points toward the ball when it leaves the screen. The court map shows your position, the opponent, the ball and drill targets. If the browser declines mouse capture, move the cursor within the window to aim.
 
-**Settings → Comfort & Controls** adjusts the landing marker, effects, VR toss side, vibration, stick movement and speed, desktop map and mouse speed. Reduced effects also starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail. Bloom runs only on desktop.
+**Settings → Comfort & Controls** adjusts the landing marker, effects, VR toss side, vibration, stick movement and speed, desktop map and mouse speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects disables these effects and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail. Bloom runs only on desktop.
 
 ## Verification
 
@@ -64,7 +71,7 @@ python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
 - The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage.
-- The desktop checks step the game clock, combining simulated input, live ball physics and scripted outcomes to check the menus, modes, match progression, records and reloads. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights and the footprint pool. The offline test loads the packed HTML contents into Chromium with networking disabled.
+- The desktop checks exercise launcher lighting, keyboard selection and bundled audio. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The offline test loads the packed HTML contents into Chromium with networking disabled.
 - The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day`, `?q=high&time=night` or `?bloom=0`.
 
@@ -80,10 +87,11 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 
 - `src/main.js` manages rendering, the launcher and XR sessions.
 - `src/game.js`, `physics.js`, `player.js`, `opponent.js` and `athlete.js` handle rules, motion, input and opponents.
+- `src/endgames.js` defines the three pressure scenarios, match-point logic and landing chart.
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.
 - `src/config.js`, `ui.js`, `timing.js`, `hud.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
 - `src/rig.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. High quality adds cross-lighting at night and dynamic shadows.
 - `src/hand.js` animates the XR hands. `src/footprints.js` places up to 40 fading footprints in one draw call.
-- The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry, sky captures and sand textures.
+- The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry, sky captures and sand textures, plus the original cover and audio assets.

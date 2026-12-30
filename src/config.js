@@ -109,6 +109,7 @@ const DEFAULTS = {
   stickSpeed: 1,
   serveSide: 'Center',
   reduced: false,
+  arcade: false,
   radar: true,
   sensitivity: 1,
   quality: 'auto',
@@ -136,7 +137,7 @@ export function loadSettings() {
     if (![0, 0.4, 1].includes(s.haptics)) s.haptics = DEFAULTS.haptics;
     if (![0.5, 0.75, 1, 1.25, 1.5].includes(s.sensitivity)) s.sensitivity = DEFAULTS.sensitivity;
     if (!['Left', 'Center', 'Right'].includes(s.serveSide)) s.serveSide = DEFAULTS.serveSide;
-    for (const key of ['sound', 'locomotion', 'marker', 'reduced', 'radar']) {
+    for (const key of ['sound', 'locomotion', 'marker', 'reduced', 'radar', 'arcade']) {
       if (typeof s[key] !== 'boolean') s[key] = DEFAULTS[key];
     }
     return s;
@@ -150,7 +151,7 @@ export function saveSettings(s) {
 }
 
 export function loadBest() {
-  const best = { challenge: 0, training: 0, keepup: 0, wins: 0 };
+  const best = { challenge: 0, training: 0, keepup: 0, wins: 0, pressure: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(BEST_KEY));
     for (const key of Object.keys(best)) {

@@ -391,8 +391,8 @@ export class World {
 
   // ---------------------------------------------------------------- terep
   buildTerrain() {
-    const xs = axis([[-420, -150, 12], [-150, -60, 5], [-60, 60, 2], [60, 150, 5], [150, 420, 12]]);
-    const zs = axis([[-110, -42, 4], [-42, -8, 1.5], [-8, 40, 2], [40, 110, 5], [110, 360, 12]]);
+    const xs = axis([[-420, -150, 18], [-150, -60, 6], [-60, -20, 2], [-20, 20, 4], [20, 60, 2], [60, 150, 6], [150, 420, 18]]);
+    const zs = axis([[-110, -42, 7], [-42, -8, 1.5], [-8, 20, 4], [20, 40, 2], [40, 110, 5], [110, 360, 17]]);
     const nx = xs.length, nz = zs.length;
     const pos = new Float32Array(nx * nz * 3);
     const uv = new Float32Array(nx * nz * 2);
@@ -552,10 +552,11 @@ export class World {
     const trunkMat = new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normal, roughness: 0.92 });
     const FR = 15;
     this.palmTrunks = new THREE.InstancedMesh(tg, trunkMat, spots.length);
-    this.palmFronds = new THREE.InstancedMesh(frondGeometry(), new THREE.MeshStandardMaterial({
+    this.frondDetail = {high: frondGeometry(10), normal: frondGeometry(6)};
+    this.palmFronds = new THREE.InstancedMesh(this.frondDetail[this.quality], new THREE.MeshStandardMaterial({
       map: frondTexture(), alphaTest: 0.38, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75,
     }), spots.length * FR);
-    this.palmCocos = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: 0x4a3418, roughness: 0.6 }), spots.length * 3);
+    this.palmCocos = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 7, 5), new THREE.MeshStandardMaterial({ color: 0x4a3418, roughness: 0.6 }), spots.length * 3);
     this.palms = [];
     const o = new THREE.Object3D();
     spots.forEach(([x, z], i) => {
@@ -576,6 +577,7 @@ export class World {
       this.palms.push({ top, yaw, fronds, phase: R() * 10, index: i });
     });
     this.palmTrunks.instanceMatrix.needsUpdate = true;
+    this.palmFronds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (const m of [this.palmTrunks, this.palmFronds, this.palmCocos]) {
       m.castShadow = true;
       m.receiveShadow = true;
@@ -1070,6 +1072,8 @@ export class World {
   setQuality(q) {
     this.quality = q;
     const high = q === 'high';
+    this.palmFronds.geometry = this.frondDetail[q];
+    this.palmCocos.castShadow = false;
     for (const section of this.sections) section.mesh.geometry = section.variants[q];
     this.setFloodlights(this.timeMode, q);
     this.renderer.shadowMap.enabled = high;
@@ -1236,7 +1240,12 @@ export class World {
     this.swayU.uTime.value = t;
     this.birdU.uTime.value = t;
     this.crowdU.uTime.value = t;
-    this.updatePalms(t);
+    // Distant leaf movement is slow. Avoid CPU transforms and buffer
+    // uploads at the full headset rate on the Performance preset.
+    if (this.quality==='high' || t >= (this.nextPalmFrame || 0)) {
+      this.updatePalms(t);
+      this.nextPalmFrame = t + 1/30;
+    }
     if (this.birds.visible) this.updateBirds(t);
     // világítótorony villog
     const i = this.lighthouseGlow;
@@ -1269,8 +1278,8 @@ export class World {
   }
 }
 
-function frondGeometry() {
-  const segs = 12, L = 3.1;
+function frondGeometry(segs) {
+  const L = 3.1;
   const pos = [], uv = [], idx = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;

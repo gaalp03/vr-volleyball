@@ -6,6 +6,7 @@ const hud = document.getElementById('hud');
 const arrow = document.getElementById('direction');
 const score = document.getElementById('score');
 const caption = document.getElementById('caption');
+const playState = document.getElementById('play-state');
 const hint = document.getElementById('hint');
 const radar = document.getElementById('radar');
 const g = radar.getContext('2d');
@@ -59,8 +60,12 @@ export function updateHud(game) {
   const state = game.scoreboard.state;
   if (!state) return;
   const match = state.kind === 'match';
-  text(caption, match ? (game.rival?.event || 'Quick Match') + '  /  ' + state.target + ' pts' : state.title);
+  text(caption, match ? (state.situation || game.endgame?.title || game.rival?.event || 'Quick Match') + '  /  ' + state.target + ' pts' : state.title);
   text(score, match ? `You  ${state.p} : ${state.a}  ${game.opponentName}` : state.big);
+  const serving = state.server==='player' ? 'Your serve' : game.opponentName + ' to serve';
+  const rally = `${game.rallyHits} touches` + (game.lastSpeed ? `   /   ${game.lastSpeed} km/h` : '');
+  text(playState, match ? (game.phase==='rally' ? rally : game.phase==='serve' ? serving :
+    `Sets  ${state.ps} – ${state.as}`) : state.small || '');
   const toss = game.phase === 'serve' && game.serveStage === 'toss';
   const airborne = game.phase === 'rally' || toss;
   const canHit = airborne && game.desktopReach(1.45);
@@ -71,7 +76,18 @@ export function updateHud(game) {
     game.phase === 'rally' ? (game.mode === 'keepup' ? 'Space to pass • F to set' :
       'Space  Pass     F  Set     Click  Strike') :
     game.phase === 'point' ? (state.small || state.hint || 'Next point') : state.hint;
-  text(hint, help || '');
+  const copy = help || '';
+  if (hint.dataset.copy !== copy) {
+    hint.dataset.copy = copy;
+    hint.replaceChildren();
+    for (const word of copy.split(/(Left click|Right click|Click|Space|WASD|Esc|Mouse|\b[EF]\b)/g)) {
+      if (/^(Left click|Right click|Click|Space|WASD|Esc|Mouse|[EF])$/.test(word)) {
+        const key = document.createElement('kbd');
+        key.textContent = word;
+        hint.append(key);
+      } else if (word) hint.append(word);
+    }
+  }
   radar.hidden = !game.settings.radar;
   if (!radar.hidden && game.time >= nextMap) {
     nextMap = game.time + 1 / 30;

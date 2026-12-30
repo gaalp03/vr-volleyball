@@ -1,4 +1,4 @@
-// Szintetizált hangok (nincs külső fájl): ütés, háló, homok, síp, közönség, hullámok, tűzijáték
+// Local match samples with procedural sounds available during loading.
 import * as THREE from 'three';
 
 function makeBuffer(ctx, seconds, fn) {
@@ -22,6 +22,7 @@ export class GameAudio {
     this.camera = camera;
     this.enabled = true;
     this.ready = false;
+    this.foreground = true;
     this.listener = null;
     this.pool = [];
     this.poolIdx = 0;
@@ -29,6 +30,7 @@ export class GameAudio {
 
   /** Felhasználói interakció után kell hívni (böngésző szabály). */
   init(scene) {
+    this.setForeground(true);
     if (this.ready) {
       if (this.listener.context.state === 'suspended') this.listener.context.resume();
       return;
@@ -129,17 +131,46 @@ export class GameAudio {
     this.ambient.setVolume(0.16);
     if (this.enabled) this.ambient.play();
     this.ready = true;
+    const files = {
+      bump: './assets/sound/bump.wav', hit: './assets/sound/hit.wav',
+      spike: './assets/sound/spike.wav', cheer: './assets/sound/fans.mp3',
+      waves: './assets/sound/surf.mp3',
+    };
+    this.samples = Promise.all(Object.entries(files).map(async ([name, path]) => {
+      try {
+        const response = await fetch(path);
+        if (!response.ok) return false;
+        const buffer = await ctx.decodeAudioData(await response.arrayBuffer());
+        this.buffers[name] = buffer;
+        if (name === 'waves') {
+          if (this.ambient.isPlaying) this.ambient.stop();
+          this.ambient.setBuffer(buffer);
+          this.ambient.setVolume(.21);
+          if (this.enabled && this.foreground) this.ambient.play();
+        }
+        return true;
+      } catch {
+        // A missing file or an unsupported codec leaves the generated cue in place.
+        return false;
+      }
+    }));
+  }
+
+  setForeground(on) {
+    this.foreground = on;
+    this.setEnabled(this.enabled);
   }
 
   setEnabled(on) {
     this.enabled = on;
     if (!this.ready) return;
-    if (on) { if (!this.ambient.isPlaying) this.ambient.play(); }
+    if (on && this.foreground) { if (!this.ambient.isPlaying) this.ambient.play(); }
     else if (this.ambient.isPlaying) this.ambient.stop();
+    this.listener.setMasterVolume(on && this.foreground ? 1 : 0);
   }
 
   play(name, position = null, volume = 1, rate = 1) {
-    if (!this.ready || !this.enabled) return;
+    if (!this.ready || !this.enabled || !this.foreground) return;
     const buf = this.buffers[name];
     if (!buf) return;
     if (!position) {

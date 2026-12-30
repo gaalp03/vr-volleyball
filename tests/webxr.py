@@ -44,13 +44,14 @@ def run(runtime):
         for label, destination in [('Practice', 'practice'), ('Serve Challenge', 'serve')]:
             page.evaluate("""label => {
               const m=g.menu, i=m.items.findIndex(it=>it.label===label);
-              const row=m.top+i*m.rowH+(m.rowH-16)/2;
+              const uv=m.center(i);
               const p=g.rig.worldToLocal(m.mesh.localToWorld(g.input.head.clone().set(
-                0, m.height*(.5-row/m.canvas.height), 0)));
+                m.width*(uv.x-.5), m.height*(uv.y-.5), 0)));
               device.controllers.right.position.set(p.x,p.y,p.z+.65);
               device.controllers.right.quaternion.set(0,0,0,1);
             }""", label)
             page.wait_for_function("label => g.menu.items[g.menu.hover]?.label === label", arg=label, timeout=6000)
+            assert page.evaluate("g.menu.pointers.some(p=>p.visible)")
             page.evaluate("device.controllers.right.updateButtonValue('trigger',1)")
             page.wait_for_function("page => g.phase===page || g.menu.page?.id===page", arg=destination, timeout=6000)
             page.evaluate("device.controllers.right.updateButtonValue('trigger',0)")

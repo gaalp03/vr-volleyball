@@ -26,3 +26,8 @@ The game uses geometry and weights derived from four [MakeHuman data files](http
 To regenerate the meshes, put these files together in a single directory and run `python3 tools/athlete.py /path/to/inputs` from the project root with NumPy installed. The bake applies the shape targets, removes covered geometry and remaps the weights to the game skeletons. Clothing, movement and lighting are implemented in game code.
 
 The game ships with the baked assets. No external asset services are needed during play.
+
+## Cover and sound
+
+- `beach.png` is original AI-generated key art for the launcher and Beach Tour panel. It depicts a fictional athlete and is separate from the in-game 3D models.
+- The effects in `sound/` were generated for Beach Cup with OpenAI Sound. The three ball contacts are edited mono WAVs. The stereo surf bed is an 18-second crossfaded loop. The crowd response and surf are compressed as MP3. Web Audio decodes the files on entry, with procedural playback available while loading.

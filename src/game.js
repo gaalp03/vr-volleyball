@@ -64,21 +64,15 @@ export class Game {
 
     // bemenet események
     this.input.on('selectstart', (h) => this.onSelect(h));
+    this.input.on('selectend', (h) => {
+      if (this.pinchToss !== h) return;
+      this.pinchToss = null;
+      if (h.active && h.isHand && this.phase === 'serve' && this.serveStage === 'float') this.autoToss();
+    });
     this.input.on('squeezestart', (h) => this.onSqueeze(h, true));
     this.input.on('squeezeend', (h) => this.onSqueeze(h, false));
     this.input.on('menu', () => this.togglePause());
     this.input.on('recenter', () => this.recenter(true));
-    const dk = this.desktop;
-    dk.on('click', (e) => this.onDesktopClick(e));
-    dk.on('hit', () => this.desktopHit('attack'));
-    dk.on('bump', () => this.desktopHit('pass'));
-    dk.on('set', () => this.desktopHit('set'));
-    dk.on('serve', () => this.desktopServe());
-    dk.on('menu', () => this.togglePause());
-    dk.on('navigate', key => this.navigateMenu(key));
-    document.addEventListener('pointerlockchange', () => {
-      if (!this.xr && !this.desktop.freeAim && !document.pointerLockElement && this.isPlaying()) this.pause();
-    });
 
     this.showMain();
   }
@@ -114,7 +108,7 @@ export class Game {
     // VR-ban a szobád közepe maradjon a térfeled közepe, ha a pálya mérete változik
     if (this.court && this.xr && Math.abs(this.court.d - c.d) > 1e-3) this.rig.position.z += (c.d - this.court.d) * 0.5;
     this.court = c;
-    this.desktop.court = this.input.court = c;
+    this.input.court = c;
     this.net = this.world.buildCourt(c.w, c.d, c.netH);
     this.ai.diffKey = this.difficulty;
     this.ai.setup(c, this.diff, this.opponent);
@@ -156,8 +150,6 @@ export class Game {
       const s = this.playerSpot();
       this.rig.position.set(s.x, 0, s.z);
       this.rig.rotation.set(0, 0, 0);
-      this.desktop.yaw = 0;
-      this.desktop.pitch = 0;
       this.camera.rotation.set(0, 0, 0);
     }
     this.input.updateHead();
@@ -230,23 +222,13 @@ export class Game {
     const h = this.input.head;
     const f = this.input.fwd;
     const m = this.menu.mesh;
-    if (!this.xr) {
-      // Keep every menu in view even after aiming at the floor or the sky.
-      this.desktop.pitch = 0;
-      this.desktop.update(0);
-      const distance = Math.max(1.14, this.menu.width * .80 / this.camera.aspect);
-      this.camera.getWorldPosition(m.position);
-      this.camera.getWorldQuaternion(m.quaternion);
-      m.translateZ(-distance);
-      m.translateY(-0.02);
-      return;
-    }
     const dist = 1.15;
     m.position.set(h.x + f.x * dist, clamp(h.y - 0.1, 1.0, 1.9), h.z + f.z * dist);
     m.lookAt(h.x, m.position.y, h.z);
   }
 
   openPage(page, push = false) {
+    this.pinchToss = null;
     if (push && this.menu.page) this.menuStack.push(this.menu.page.id);
     if (this.review) this.review.mesh.visible = page.id === 'review';
     this.menu.show(page);
@@ -255,7 +237,6 @@ export class Game {
     this.placeMenu();
     this.menu.mesh.updateWorldMatrix(true,false);
     this.input.setLaser(true);
-    if (!this.xr) this.desktop.unlock();
   }
 
   closeMenu() {
@@ -287,18 +268,15 @@ export class Game {
     this.ball.pos.set(this.warmupX,1.65,this.ai.pos.y+.38);
     this.ball.vel.set(0,0,0);
     this.ball.resetTrail();
-    const tip = this.xr && this.settings.courtMode === 'full'
+    const tip = this.settings.courtMode === 'full'
       ? 'Full court • Use the stick to move.\nStay inside your boundary.'
-      : this.xr
-      ? 'Clear your play area and face the net.\nStay inside your boundary.'
-      : 'WASD to move • Mouse to aim • Esc to pause';
+      : 'Clear your play area and face the net.\nStay inside your boundary.';
     const index = Math.min(this.tour.cleared, TOUR.length-1);
     const next = TOUR[index];
     const saved = this.tour.saves[index];
     this.openPage({
       id: 'main',
       meta: {
-        xr: this.xr,
         scene: TIMES[this.world.timeMode].label.toUpperCase(),
         score: `${this.best.wins} match wins   •   ${this.tour.stars} / 15 stars`,
         tour: saved ? `vs ${next.name}    ${saved.player} – ${saved.ai}`
@@ -319,7 +297,7 @@ export class Game {
         { label: 'Ball Locker', note: KITS[this.tour.kit].label, action: () => this.showLocker() },
         { label: 'Settings', action: () => this.showSettings() },
         { label: 'How to Play', action: () => this.showHelp() },
-        ...(this.xr ? [{ label: 'Recenter', action: () => this.recenter(true) }] : []),
+        { label: 'Recenter', action: () => this.recenter(true) },
       ],
       footer: `Serve ${this.best.challenge} · Training ${this.best.training} · Keep-ups ${this.best.keepup} · Wins ${this.best.wins}`,
     });
@@ -404,8 +382,7 @@ export class Game {
     }, { label: 'Main Menu', action: () => this.showMain() });
     this.openPage({
       id: 'standings', title: party.title,
-      subtitle: party.done ? 'Final standings' : this.xr
-        ? 'Pass the headset. Check your boundary.\nFace the net before starting.' : 'Pass the mouse and keyboard to the next player.',
+      subtitle: party.done ? 'Final standings' : 'Pass the headset. Check your boundary.\nFace the net before starting.',
       items,
       footer: 'Score first • Bullseyes break a tie',
     });
@@ -475,7 +452,6 @@ export class Game {
   applyComfort() {
     const s = this.settings;
     this.input.haptics = s.haptics;
-    this.desktop.sensitivity = s.sensitivity;
     this.ball.reduced = this.toast.reduced = s.reduced;
     this.ball.arcade = s.arcade;
     this.fx?.setReduced(s.reduced);
@@ -496,7 +472,6 @@ export class Game {
         }
         if (key === 'court' || key === 'net' || key === 'difficulty') {
           this.applyCourt();
-          if (!this.xr) this.recenter();
         }
         if (key === 'sound') this.audio.setEnabled(s.sound);
         this.applyComfort();
@@ -522,13 +497,11 @@ export class Game {
       toggle('Landing marker', 'marker'),
       choose('Visual style', 'arcade', [false,true], v=>v?'Arcade':'Sport'),
       toggle('Reduced effects', 'reduced'),
-      choose('VR serve side', 'serveSide', ['Left', 'Center', 'Right']),
-      choose('VR vibration', 'haptics', [0, 0.4, 1], n => n === 0 ? 'Off' : n === 1 ? 'Full' : 'Light'),
+      choose('Serve side', 'serveSide', ['Left', 'Center', 'Right']),
+      choose('Vibration', 'haptics', [0, 0.4, 1], n => n === 0 ? 'Off' : n === 1 ? 'Full' : 'Light'),
       s.courtMode === 'full' ? { label: 'Stick movement', disabled: true, value: 'Full court' }
         : toggle('Stick movement', 'locomotion'),
       choose('Stick speed', 'stickSpeed', [0.5, 0.75, 1], n => `${100 * n}%`),
-      toggle('Desktop map', 'radar'),
-      choose('Mouse speed', 'sensitivity', [0.5, 0.75, 1, 1.25, 1.5], n => `${100 * n}%`),
     ];
     const general = [
       ...(!paused ? rules : []),
@@ -559,21 +532,13 @@ export class Game {
     this.openPage({
       id: 'help',
       title: 'How to Play',
-      subtitle: this.xr
-        ? 'Move under the ball. Keep your hands together\nat waist height to pass or overhead to set.\nSwing one hand forward to spike.'
-        : 'Move with WASD. Aim with the mouse.\nSpace to pass, F to set, left click to spike.\nPress E to toss, then click to serve. Esc pauses.',
+      subtitle: 'Move under the ball. Keep your hands together\nat waist height to pass or overhead to set.\nSwing one hand forward to spike.',
       items: [
         { label: 'Guided Warm-up', primary: true, action: () => this.coach.show() },
-        ...(this.xr ? [
         { label: 'Hold grip, then release to toss', disabled: true, action: () => {} },
-        { label: 'Or pull the trigger to auto-toss', disabled: true, action: () => {} },
+        { label: 'Toss with a trigger pull or one pinch', disabled: true, action: () => {} },
         { label: 'Return the ball in three touches', disabled: true, action: () => {} },
         { label: 'Pause with A/X or hold both pinches', disabled: true, action: () => {} },
-        ] : [
-          { label: 'Return the ball in three touches', disabled: true },
-          { label: 'Aim at the red ring in drills', disabled: true },
-          { label: 'Court +10 • Ring +30 • Center +50', disabled: true },
-        ]),
         { label: 'Back', action: () => this.showMain() },
       ],
     });
@@ -637,12 +602,11 @@ export class Game {
 
   showTiming() {
     const data = this.timing.report();
-    const mode = this.xr ? 'WebXR' : 'Desktop';
     const rate = this.xrSession?.frameRate;
     const profile = QUALITY[this.world.quality].label;
     this.openPage({
       id: 'timing', title: 'Frame Timing',
-      subtitle: `${mode}${rate ? ' • ' + rate + ' Hz' : ''}   •   ${profile}   •   ${TIMES[this.world.timeMode].label}`,
+      subtitle: `WebXR${rate ? ' • ' + rate + ' Hz' : ''}   •   ${profile}   •   ${TIMES[this.world.timeMode].label}`,
       stats: data ? [
         [data.fps.toFixed(1), 'Average FPS'], [data.p95.toFixed(1), 'P95 (ms)'],
         [data.longest.toFixed(1), 'Peak (ms)'], [data.seconds.toFixed(1), 'Seconds'],
@@ -663,7 +627,7 @@ export class Game {
       subtitle: this.mode === 'match' ? `You ${this.score.player} : ${this.score.ai} ${this.opponentName}` : '',
       items: [
         { label: 'Resume', primary: true, action: () => this.resume() },
-        ...(this.xr ? [{ label: 'Recenter', action: () => { this.recenter(true); this.resume(); } }] : []),
+        { label: 'Recenter', action: () => { this.recenter(true); this.resume(); } },
         ...this.reviewOption(),
         { label: 'Frame Timing', action: () => this.showTiming() },
         { label: 'Restart', action: () => this.restartMode() },
@@ -694,7 +658,6 @@ export class Game {
     if (this.phase !== 'paused') return;
     this.phase = this.pausedPhase;
     this.closeMenu();
-    if (!this.xr) this.desktop.lock();
   }
 
   restartMode() {
@@ -724,10 +687,6 @@ export class Game {
     this.servePending = null;
     this.ball.setVisible(true);
     this.ball.spin.set(0, 0, 0);
-    if (!this.xr) {
-      this.recenter(false);
-      this.desktop.lock();
-    }
   }
 
   startMatch(index = null, saved = null, endgame = null) {
@@ -833,6 +792,7 @@ export class Game {
 
   // ---------------------------------------------------------------- adogatás
   setupServe() {
+    this.pinchToss = null;
     this.tape.start();
     this.rallyHits = 0;
     this.servedThisRally = this.server;
@@ -861,8 +821,7 @@ export class Game {
   floatPoint(out) {
     const h = this.input.head;
     const f = this.input.fwd;
-    const offset = this.xr ? { Left: -0.16, Right: 0.16, Center: 0 }[this.settings.serveSide]
-      : this.target.visible && this.target.position.x > h.x ? -0.19 : 0.19;
+    const offset = { Left: -0.16, Right: 0.16, Center: 0 }[this.settings.serveSide];
     return out.set(h.x + f.x * 0.45, Math.max(0.9, h.y - 0.3), h.z + f.z * 0.45)
       .addScaledVector(this.input.right, offset);
   }
@@ -875,7 +834,11 @@ export class Game {
       if (hit && hit.index >= 0) this.activateItem(hit.index, hit.uv);
       return;
     }
-    if (this.phase === 'serve' && this.serveStage === 'float') this.autoToss();
+    if (this.phase !== 'serve' || this.serveStage !== 'float') return;
+    if (!h.isHand) return this.autoToss();
+    // Wait for release so a second pinch can turn the gesture into Pause.
+    const twoHands = this.input.hands.some(other => other !== h && other.isHand && other.selecting);
+    this.pinchToss = twoHands ? null : h;
   }
 
   autoToss() {
@@ -907,87 +870,6 @@ export class Game {
     }
   }
 
-  desktopServe() {
-    if (this.phase !== 'serve' || this.server !== 'player') return;
-    if (this.serveStage === 'float') this.autoToss();
-    else if (this.serveStage === 'toss') this.desktopHit('attack');
-  }
-
-  // ---------------------------------------------------------------- asztali ütés
-  onDesktopClick(e) {
-    if (this.menu.visible) {
-      const hit = this.mouseMenu(e);
-      if (hit && hit.index >= 0) this.activateItem(hit.index, hit.uv);
-      return;
-    }
-    if (this.isPlaying()) this.desktop.lock();
-  }
-
-  desktopReach(reach) {
-    const h = this.input.head, p = this.ball.pos;
-    const dy = Math.min(Math.abs(p.y - h.y), Math.abs(p.y - h.y + 0.45));
-    return p.z >= -BALL_R && p.y <= h.y + 1.1 &&
-      (p.x - h.x) ** 2 + dy ** 2 + (p.z - h.z) ** 2 <= reach * reach;
-  }
-
-  desktopHit(kind) {
-    if (this.xr) return;
-    const inServe = this.phase === 'serve' && this.serveStage === 'toss';
-    if (this.phase !== 'rally' && !inServe) return;
-    const head = this.input.head;
-    if (!this.desktopReach(kind === 'attack' ? 1.45 : 1.35)) {
-      this.audio.play('whoosh', null, 0.4);
-      return;
-    }
-    const p = this.ball.pos;
-    let v;
-    this.ball.spin.set(0, 0, 0);
-    if (kind === 'attack' || inServe) {
-      // oda üt, ahova nézel
-      const dir = new THREE.Vector3();
-      this.camera.getWorldDirection(dir);
-      let tgt;
-      if (dir.y < -0.02) {
-        const t = -head.y / dir.y;
-        tgt = head.clone().addScaledVector(dir, t);
-      } else {
-        // A level gaze aims deep, even on a compact court.
-        const depth = head.z + this.court.d * 0.8;
-        tgt = new THREE.Vector3(head.x + dir.x * depth, 0, head.z + dir.z * depth);
-      }
-      tgt.y = BALL_R;
-      if (tgt.z > -0.4) tgt.z = -this.court.d * 0.6;
-      // rásegítés: a pályán kívüli célt a pálya felé húzzuk
-      const { w, d } = this.court;
-      const inX = clamp(tgt.x, -w / 2 + 0.25, w / 2 - 0.25), inZ = clamp(tgt.z, -d + 0.25, -0.5);
-      tgt.x += (inX - tgt.x) * this.diff.assist;
-      tgt.z += (inZ - tgt.z) * this.diff.assist;
-      // Avoid wild launches when the view grazes the horizon.
-      tgt.x = clamp(tgt.x, -w / 2 - 0.6, w / 2 + 0.6);
-      tgt.z = Math.max(tgt.z, -d - 0.6);
-      const err = this.isDrill ? 0 : (1 - this.diff.assist) * 0.35;
-      tgt.x += rand(-err, err);
-      tgt.z += rand(-err, err);
-      const T = clamp(p.distanceTo(tgt) / (this.difficulty === 'hard' ? 9 : 7), 0.55, 1.6);
-      this.ball.spin.set(inServe ? -12 : -20, -dir.x * 12, 0);
-      v = solveOverNet(p, tgt, T, this.net.top, 0.08, this.ball.spin).v;
-    } else {
-      const pp = this.playerPos();
-      const tgt = kind === 'set'
-        ? new THREE.Vector3(clamp(pp.x, -this.court.w / 2 + 0.3, this.court.w / 2 - 0.3), head.y + 0.3, clamp(pp.z - 0.6, 0.4, this.court.d))
-        : new THREE.Vector3(clamp(pp.x + rand(-0.3, 0.3), -this.court.w / 2 + 0.3, this.court.w / 2 - 0.3), head.y + 0.1, clamp(pp.z - 0.4, 0.4, this.court.d));
-      if (this.mode === 'keepup') tgt.set(pp.x, head.y, pp.z - 0.2);
-      const T = flightTimeForApex(p.y, tgt.y, Math.max(p.y, tgt.y) + (kind === 'set' ? 1.4 : 1.2));
-      v = solveShot(p, tgt, T);
-    }
-    const dv = v.distanceTo(this.ball.vel);
-    this.ball.vel.copy(v);
-
-    this.touchFx(dv, null);
-    this.onPlayerTouch({ kind: kind === 'attack' ? 'hand' : kind === 'set' ? 'set' : 'platform', desktop: true });
-  }
-
-  // ---------------------------------------------------------------- menü interakció
   rayMenu(obj) {
     if (!this.menu.visible || !obj) return null;
     obj.updateMatrixWorld();
@@ -999,15 +881,6 @@ export class Game {
     return { index: this.menu.itemAt(hits[0].uv), uv: hits[0].uv, distance: hits[0].distance };
   }
 
-  mouseMenu(e) {
-    const x = (e.clientX / window.innerWidth) * 2 - 1;
-    const y = -(e.clientY / window.innerHeight) * 2 + 1;
-    _ray.setFromCamera(new THREE.Vector2(x, y), this.camera);
-    const hits = _ray.intersectObject(this.menu.mesh, false);
-    if (!hits.length) return null;
-    return { index: this.menu.itemAt(hits[0].uv), uv: hits[0].uv };
-  }
-
   activateItem(index, uv) {
     const it = this.menu.items[index];
     if (!it || it.disabled) return;
@@ -1015,29 +888,9 @@ export class Game {
     it.action(this.menu.sideAt(uv));
   }
 
-  navigateMenu(key) {
-    const m = this.menu;
-    if (this.xr || !m.visible) return;
-    this.desktop.mouseX = undefined;
-    if (key === 'Enter') {
-      if (m.hover < 0) return m.navigate(0,-1);
-      const i = m.hover;
-      this.activateItem(i,m.center(i));
-      return;
-    }
-    const dx = key==='ArrowLeft' ? -1 : key==='ArrowRight' ? 1 : 0;
-    const dy = key==='ArrowUp' ? 1 : key==='ArrowDown' ? -1 : 0;
-    if (dx && m.items[m.hover]?.value !== undefined && m.page.id!=='main' && m.page.id!=='pressure') {
-      const i=m.hover;
-      this.activateItem(i,{x:dx<0 ? 0 : 1});
-      m.setHover(i);
-    } else m.navigate(dx,dy);
-  }
-
   updateMenu(dt) {
     if (!this.menu.visible) return;
     this.pokeCooldown -= dt;
-    if (!this.xr && this.desktop.mouseX===undefined) return;
     let hover = -1;
     if (this.xr) {
       for (const h of this.input.hands) {
@@ -1070,11 +923,7 @@ export class Game {
           }
         }
       }
-    } else if (this.desktop.mouseX !== undefined && !this.desktop.locked) {
-      const hit = this.mouseMenu({ clientX: (this.desktop.mouseX + 1) / 2 * window.innerWidth, clientY: (1 - this.desktop.mouseY) / 2 * window.innerHeight });
-      if (hit) hover = hit.index;
     }
-    if (!this.xr) this.desktop.dom.style.cursor = hover>=0 && !this.menu.items[hover].disabled ? 'pointer' : '';
     this.menu.setHover(hover);
   }
 
@@ -1686,10 +1535,7 @@ export class Game {
       return;
     }
     this.servedThisRally = 'player';
-    const hint = this.xr
-      ? 'Grip to hold, release to toss, then swing\nOr pull the trigger to toss'
-      : 'E to toss • Left click to serve';
-    this.hint = hint;
+    this.hint = 'Trigger or pinch to toss • Swing to serve';
     if (this.serveStage === 'float') {
       const fp = this.floatPoint(new THREE.Vector3());
       this.ball.pos.lerp(fp, Math.min(1, gdt * 6));
@@ -1843,7 +1689,7 @@ export class Game {
     } else if (this.mode === 'keepup') {
       st = { kind: 'other', title: 'KEEP IT UP', big: String(this.keep.count), small: `Best ${this.best.keepup}` };
     } else {
-      st = { kind: 'other', title: 'VR VOLLEYBALL', big: 'Beach Cup', small: 'Choose a game mode', hint: this.xr ? 'Stay within your play area' : '' };
+      st = { kind: 'other', title: 'VR VOLLEYBALL', big: 'Beach Cup', small: 'Choose a game mode', hint: 'Stay within your play area' };
     }
     this.scoreboard.set(st);
   }
@@ -1907,6 +1753,7 @@ export class Game {
   }
 
   checkTracking(dt) {
+    if (this.pinchToss && !this.pinchToss.active) this.pinchToss = null;
     if (this.input.hands.some(h => h.active)) {
       this.trackedOnce = true;
       this.trackingLost = 0;

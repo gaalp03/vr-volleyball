@@ -165,15 +165,15 @@ export class PlayerInput {
   }
 
   /** Minden frame elején: kézpozíciók, sebességek, testtartás. */
-  update(dt, xrActive, settings, playing = false) {
+  update(dt, settings, playing = false) {
     this.time += dt;
     this.updateHead();
-    if (xrActive && playing && this.court && locomotionOn(settings)) this.moveStick(dt, settings);
+    if (playing && this.court && locomotionOn(settings)) this.moveStick(dt, settings);
     for (const h of this.hands) {
       h.palmPrev.copy(h.palm);
       h.elbowPrev.copy(h.elbow);
       h.active = false;
-      if (!xrActive || !h.connected) { h.glove.visible = false; h.sleeve.visible = false; continue; }
+      if (!h.connected) { h.glove.visible = false; h.sleeve.visible = false; continue; }
 
       let ok = false;
       if (h.isHand && h.handObj.joints && h.handObj.joints['wrist'] && h.handObj.joints['wrist'].visible) {
@@ -269,7 +269,7 @@ export class PlayerInput {
     }
 
     // A two-handed gesture leaves single pinches free for menu selection.
-    const pinch = xrActive && this.hands.every(h => h.isHand && h.active && h.selecting);
+    const pinch = this.hands.every(h => h.isHand && h.active && h.selecting);
     this.pinchTime = pinch ? (this.pinchTime || 0) + dt : 0;
     if (!pinch) this.pauseLatched = false;
     if (playing && !this.pauseLatched && this.pinchTime >= 0.6) {
@@ -279,7 +279,7 @@ export class PlayerInput {
     // Menu and recenter buttons
     for (const h of this.hands) {
       const gp = h.source && h.source.gamepad;
-      if (!gp || !xrActive) continue;
+      if (!gp) continue;
       const pressed = gp.buttons.map((bt) => bt.pressed);
       const was = h.buttonsPrev;
       const edge = (i) => pressed[i] && !was[i];
@@ -328,113 +328,4 @@ export class PlayerInput {
 
   /** Aktív kezek listája. */
   activeHands() { return this.hands.filter((h) => h.active); }
-}
-
-/** Asztali (nem VR) vezérlés: egér nézelődés, WASD mozgás, kattintás = ütés. */
-export class DesktopControls {
-  constructor(dom, rig, camera) {
-    this.dom = dom;
-    this.rig = rig;
-    this.camera = camera;
-    this.yaw = 0;
-    this.pitch = -0.35;
-    this.keys = {};
-    this.enabled = false;
-    this.listeners = {};
-    this.locked = false;
-    this.sensitivity = 1;
-    this.captureWanted = false;
-    this.freeAim = false;
-    camera.position.set(0, 1.65, 0);
-    camera.rotation.order = 'YXZ';
-
-    window.addEventListener('blur', () => { this.keys = {}; });
-    window.addEventListener('keydown', (e) => {
-      if (!this.enabled) return;
-      if (!this.captureWanted && (e.code.startsWith('Arrow') || e.code==='Enter')) {
-        e.preventDefault();
-        if (!e.repeat) this.emit('navigate', e.code);
-        return;
-      }
-      this.keys[e.code] = true;
-      if (e.repeat) return;
-      if (e.code === 'Space') { this.emit('bump'); e.preventDefault(); }
-      if (e.code === 'KeyE') this.emit('serve');
-      if (e.code === 'KeyF') this.emit('set');
-      if (e.code === 'Escape' || e.code === 'KeyM') this.emit('menu');
-    });
-    window.addEventListener('keyup', (e) => { this.keys[e.code] = false; });
-    dom.addEventListener('mousedown', (e) => {
-      if (!this.enabled) return;
-      if (!this.aiming) { this.emit('click', e); return; }
-      if (e.button === 0) this.emit('hit');
-      if (e.button === 2) this.emit('bump');
-    });
-    dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    document.addEventListener('pointerlockchange', () => {
-      this.locked = document.pointerLockElement === dom;
-      this.freeAim = false;
-      if (this.locked && !this.captureWanted) document.exitPointerLock();
-    });
-    document.addEventListener('pointerlockerror', () => this.fallbackAim());
-    document.addEventListener('mousemove', (e) => {
-      if (!this.enabled) return;
-      if (this.locked) {
-        this.yaw -= e.movementX * 0.0022 * this.sensitivity;
-        this.pitch -= e.movementY * 0.0022 * this.sensitivity;
-        this.pitch = Math.max(-1.3, Math.min(1.3, this.pitch));
-      }
-      this.mouseX = (e.clientX / window.innerWidth) * 2 - 1;
-      this.mouseY = -(e.clientY / window.innerHeight) * 2 + 1;
-      if (this.freeAim) {
-        this.yaw = -this.mouseX * 1.65;
-        this.pitch = this.mouseY * 1.3;
-      }
-    });
-  }
-
-  on(name, fn) { (this.listeners[name] ||= []).push(fn); }
-  emit(name, ...a) { (this.listeners[name] || []).forEach((f) => f(...a)); }
-
-  get aiming() { return this.locked || this.freeAim; }
-
-  fallbackAim() {
-    // Embedded previews and some browsers deny pointer capture.
-    if (!this.captureWanted || this.locked) return;
-    this.freeAim = true;
-    this.dom.style.cursor = 'none';
-  }
-
-  async lock() {
-    this.captureWanted = true;
-    if (this.aiming) return;
-    if (!this.dom.requestPointerLock) return this.fallbackAim();
-    try { await this.dom.requestPointerLock(); }
-    catch { this.fallbackAim(); }
-  }
-
-  unlock() {
-    this.captureWanted = this.freeAim = false;
-    this.dom.style.cursor = '';
-    if (this.locked) document.exitPointerLock();
-  }
-
-  update(dt) {
-    if (!this.enabled) return;
-    this.camera.rotation.set(this.pitch, this.yaw, 0);
-    if (!this.aiming || !this.captureWanted) return;
-    const k = this.keys;
-    const forward = Number(!!(k.KeyW || k.ArrowUp)) - Number(!!(k.KeyS || k.ArrowDown));
-    const right = Number(!!(k.KeyD || k.ArrowRight)) - Number(!!(k.KeyA || k.ArrowLeft));
-    const step = (k.ShiftLeft ? 4.5 : 3.0) * dt / Math.max(1, Math.hypot(forward, right));
-    const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
-    const pos = this.rig.position;
-    pos.x += (right * cos - forward * sin) * step;
-    pos.z -= (right * sin + forward * cos) * step;
-    if (this.court) {
-      const edge = this.court.w / 2 + 1;
-      pos.x = Math.min(edge, Math.max(-edge, pos.x));
-      pos.z = Math.min(this.court.d + 1, Math.max(0.35, pos.z));
-    }
-  }
 }

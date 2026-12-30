@@ -1,20 +1,20 @@
 # Beach Cup • VR Volleyball
 
-An English-language beach volleyball game for WebXR and desktop, built with Three.js. Take on five rivals, practice your timing or pass the headset around for a local serve contest.
+An English-language beach volleyball game exclusively for immersive WebXR, built with Three.js. Take on five rivals, practice your timing or pass the headset around for a local serve contest.
 
 ## Start a game
 
-From the repository root, run `python3 -m http.server 8000` and open [localhost](http://localhost:8000). The game, fonts and Three.js are bundled locally. No build step or runtime package installation is required.
+Open the HTTPS game URL in Meta Quest Browser or another browser that supports immersive VR. Choose your court and lighting, then select **Enter VR**. Gameplay runs only inside an active immersive session. Other devices can read the instructions and [view photos](photos/) without loading the 3D scene.
 
-- **Headset** — Serve the project over HTTPS and open the page in a WebXR browser. With a USB-connected development headset, you can also use `adb reverse tcp:8000 tcp:8000` and visit `http://localhost:8000` in the headset browser. Select **Enter VR**.
-- **Desktop** — Use a current browser with WebGL 2 and hardware acceleration. Select **Play on desktop**. For a portable copy, run `python3 tools/standalone.py Beach-Cup.html`. This embeds the game in one HTML file with its assets and license notices.
+- **Local development** — Run `python3 -m http.server 8000` from the repository root. With a USB-connected development headset, use `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the headset browser.
+- **Single-file hosting** — Run `python3 tools/standalone.py Beach-Cup.html` to embed the game, assets and license notices in one HTML file for HTTPS hosting. The separate photo gallery stays out of the bundle.
 - **First rally** — Select **Practice → Guided Warm-up**. The four exercises teach passing, setting, serving and attacking with immediate feedback and retries.
 
 Clear your play area, set your headset boundary and check the selected court before playing. Stay within your real boundary even if you miss a shot. The virtual court lines do not represent the boundary.
 
 **Room scale** uses the reported play area when available. Auto falls back to a 3.5 × 3 m half-court. Choose a smaller size in Settings if needed. **Full court** uses a 16 × 8 m court and enables stick movement in VR. Use controllers for full-court movement. Hand tracking works best on a small court.
 
-Choose **Day**, **Sunset** or **Night** on the launcher to set the lighting for play. The cover illustration stays the same. In the headset, aim at a tile and press the trigger or pinch to enter a mode. The circular cursor shows the point of selection. On desktop, use the mouse or arrow keys and Enter. Press Esc to return from a submenu.
+Choose **Day**, **Sunset** or **Night** on the launcher to set the lighting for play. The cover illustration stays the same. In the headset, aim at a tile and press the trigger or pinch to enter a mode. The circular cursor shows the point of selection.
 
 ## Choose a mode
 
@@ -39,22 +39,20 @@ A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center
 
 ## Controls
 
-| Action | VR | Desktop |
+| Action | Tracked controllers | Hand tracking |
 | --- | --- | --- |
-| Move | Step within your boundary or use a stick when enabled | WASD or arrow keys, left Shift to run |
-| Toss | Pull trigger or hold grip and release | E |
-| Strike | Swing one hand | Aim with the mouse, left click |
-| Pass | Join hands at waist height | Space or right click |
-| Set | Raise both hands above your head | F |
-| Pause | A or X, or hold both pinches | Esc or M |
-| Recenter | Press a thumbstick | Automatic at start |
-| Menu | Point and trigger, pinch or touch | Click |
+| Move | Step within your boundary or use a stick when enabled | Step within your boundary |
+| Toss | Pull the trigger or hold grip near the ball and release | Pinch and release with one hand |
+| Strike | Swing one hand | Swing one hand |
+| Pass | Join hands at waist height | Join hands at waist height |
+| Set | Raise both hands above your head | Raise both hands above your head |
+| Pause | Press A or X | Hold both pinches |
+| Recenter | Press a thumbstick or select Recenter | Select Recenter in the menu |
+| Menu | Aim and pull the trigger | Point and pinch or touch the panel |
 
 With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green in a passing stance and gold in a setting stance. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing.
 
-On desktop, the reticle turns green in striking range. An arrow points toward the ball when it leaves the screen. The court map shows your position, the opponent, the ball and drill targets. If the browser declines mouse capture, move the cursor within the window to aim.
-
-**Settings → Comfort & Controls** adjusts the landing marker, effects, VR toss side, vibration, stick movement and speed, desktop map and mouse speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects disables these effects and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail. Bloom runs only on desktop.
+**Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects disables these effects and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail.
 
 ## Verification
 
@@ -71,9 +69,9 @@ python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
 - The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage.
-- The desktop checks exercise launcher lighting, keyboard selection and bundled audio. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The offline test loads the packed HTML contents into Chromium with networking disabled.
+- The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
 - The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
-- For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day`, `?q=high&time=night` or `?bloom=0`.
+- For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day` or `?q=high&time=night`.
 
 ### Quest validation
 
@@ -90,7 +88,7 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/endgames.js` defines the three pressure scenarios, match-point logic and landing chart.
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.
-- `src/config.js`, `ui.js`, `timing.js`, `hud.js` and `lobby.css` provide settings, menus, measurements and the launcher.
+- `src/config.js`, `ui.js`, `timing.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
 - `src/rig.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. High quality adds cross-lighting at night and dynamic shadows.
 - `src/hand.js` animates the XR hands. `src/footprints.js` places up to 40 fading footprints in one draw call.

@@ -11,14 +11,13 @@
     g.endRally(winner, 'Test', '');
     g.nextAfterPoint();
   };
-  g.desktop.lock = () => {};
   const prefs = JSON.stringify(g.settings);
   select('Beach Tour');
   check(g.menu.items[1].disabled, 'Rival locked before first win');
   select('Rio');
   select('Start Match');
-  g.desktopServe();
-  g.desktopHit('attack');
+  g.onSelect(g.input.hands[0]);
+  testContact('hand');
   g.ball.pos.set(0, 0.105, -1.4);
   g.onLand();
   g.nextAfterPoint();

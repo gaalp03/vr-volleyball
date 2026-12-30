@@ -317,8 +317,7 @@ export class MenuPanel {
 
   show(page) {
     for (const p of this.pointers) p.visible = false;
-    const layout = page.id === 'main' && (page.meta.xr || window.innerWidth >= window.innerHeight)
-      ? this.wide : this.compact;
+    const layout = page.id === 'main' ? this.wide : this.compact;
     const {geometry, material, ...surface} = layout;
     this.mesh.geometry = geometry;
     this.mesh.material = material;
@@ -518,23 +517,6 @@ export class MenuPanel {
   center(index) {
     const b = this.regions[index];
     return { x:(b.x+b.w/2)/this.canvas.width, y:1-(b.y+b.h/2)/this.canvas.height };
-  }
-
-  navigate(dx,dy) {
-    const ids = this.items.map((it,i)=>it.disabled ? -1 : i).filter(i=>i>=0);
-    if (!ids.length) return;
-    if (!ids.includes(this.hover)) return this.setHover(ids[0]);
-    const start = this.center(this.hover);
-    let best = Infinity, next = this.hover;
-    for (const id of ids) {
-      const target = this.center(id);
-      const x = (target.x-start.x)*this.width, y = (target.y-start.y)*this.height;
-      const along = x*dx+y*dy, across = Math.abs(x*dy-y*dx);
-      if (along <= .001) continue;
-      const cost = along+across*1.6;
-      if (cost < best) { best=cost; next=id; }
-    }
-    return this.setHover(next);
   }
 
   setHover(i) {

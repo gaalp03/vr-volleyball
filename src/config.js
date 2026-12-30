@@ -110,8 +110,6 @@ const DEFAULTS = {
   serveSide: 'Center',
   reduced: false,
   arcade: false,
-  radar: true,
-  sensitivity: 1,
   quality: 'auto',
   time: 'sunset',
 };
@@ -123,7 +121,11 @@ export function loadSettings() {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
-    const s = { ...DEFAULTS, ...JSON.parse(raw) };
+    const saved = JSON.parse(raw);
+    const s = { ...DEFAULTS };
+    for (const key of Object.keys(DEFAULTS)) {
+      if (Object.hasOwn(saved, key)) s[key] = saved[key];
+    }
     if (!Object.hasOwn(DIFFICULTIES, s.difficulty)) s.difficulty = DEFAULTS.difficulty;
     if (s.court === 'full') { s.courtMode = 'full'; s.court = DEFAULTS.court; } // régi mentés
     if (!Object.hasOwn(COURT_MODES, s.courtMode)) s.courtMode = DEFAULTS.courtMode;
@@ -135,9 +137,8 @@ export function loadSettings() {
     if (!Object.hasOwn(TIMES, s.time)) s.time = DEFAULTS.time;
     if (![0.5, 0.75, 1].includes(s.stickSpeed)) s.stickSpeed = DEFAULTS.stickSpeed;
     if (![0, 0.4, 1].includes(s.haptics)) s.haptics = DEFAULTS.haptics;
-    if (![0.5, 0.75, 1, 1.25, 1.5].includes(s.sensitivity)) s.sensitivity = DEFAULTS.sensitivity;
     if (!['Left', 'Center', 'Right'].includes(s.serveSide)) s.serveSide = DEFAULTS.serveSide;
-    for (const key of ['sound', 'locomotion', 'marker', 'reduced', 'radar', 'arcade']) {
+    for (const key of ['sound', 'locomotion', 'marker', 'reduced', 'arcade']) {
       if (typeof s[key] !== 'boolean') s[key] = DEFAULTS[key];
     }
     return s;

@@ -1,4 +1,4 @@
-"""Pack the local import map and resources into one offline desktop HTML file."""
+"""Pack the local import map and resources into one HTML file for HTTPS hosting on a WebXR device."""
 import base64
 import json
 from pathlib import Path
@@ -17,6 +17,7 @@ def data(mime, content):
 
 def pack():
     page = (ROOT / 'index.html').read_text(encoding='utf-8')
+    page = re.sub(r' *<a class="gallery-link".*?</a>\n', '', page)
     css = (ROOT / 'src/lobby.css').read_text(encoding='utf-8')
     css = css.replace('../assets/barlow.ttf', data('font/ttf', (ROOT/'assets/barlow.ttf').read_bytes()))
     page = page.replace('./assets/beach.png', data('image/png', (ROOT/'assets/beach.png').read_bytes()))
@@ -24,6 +25,8 @@ def pack():
     modules = {}
     for folder in ['src', 'vendor/three']:
         for path in sorted((ROOT / folder).rglob('*.js')):
+            if 'addons' in path.parts:
+                continue
             name = path.relative_to(ROOT).as_posix()
             def resolve(match):
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(name), match[2]))
@@ -43,7 +46,6 @@ def pack():
                     key = './assets/coast/' + asset.name
                     mime = {'.webp': 'image/webp', '.jpg': 'image/jpeg'}[asset.suffix]
                     code = code.replace(key, data(mime, asset.read_bytes()))
-            code = code.replace('three/addons/', PREFIX + 'vendor/three/addons/')
             code = RELATIVE.sub(resolve, code)
             key = 'three' if name == 'vendor/three/three.module.js' else PREFIX + name
             modules[key] = data('text/javascript', code.encode('utf-8'))

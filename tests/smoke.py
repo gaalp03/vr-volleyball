@@ -6,6 +6,16 @@ from shutil import which
 from playwright.sync_api import sync_playwright
 
 
+# Capability stub only for deterministic unit scenarios. tests/webxr.py
+# uses the full IWER session with tracked input and actual select events.
+CAPABILITY = """Object.defineProperty(navigator, "xr", {
+    configurable: true, value: {
+        isSessionSupported: async type => type === "immersive-vr",
+        requestSession: async () => { throw Error('Headset unavailable'); }
+    }
+})"""
+
+
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -21,30 +31,45 @@ def smoke():
         page.on("console", lambda m: errors.append(m.text[:600]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{server.server_port}/?q=normal&sky=128")
-        page.wait_for_function("!!window.__game")
+        page.wait_for_function("document.querySelector('#vr-status').textContent.includes('required')")
+        assert page.locator('#vr-btn').is_hidden() and page.locator('.setup').is_hidden()
+        assert page.locator('.gallery-link').is_visible()
+        assert not page.locator('#app canvas').count()
+        assert not page.evaluate('!!window.__game')
         page.click("header button")
         assert page.locator("dialog").is_visible()
-        page.keyboard.press("Escape")
-        # Freeze the render loop and step the game clock deterministically.
-        page.evaluate("window.__game.renderer.setAnimationLoop(null)")
+        page.click("dialog button")
+        page.add_init_script(CAPABILITY)
+        page.reload()
+        page.wait_for_function("!!window.__game")
+        page.click('#vr-btn')
+        assert 'Headset unavailable' in page.locator('#vr-status').inner_text()
+        assert page.locator('#vr-btn').is_enabled()
+        assert page.evaluate('!window.__game.xr && !window.__game.audio.ready')
         page.click('[data-time="day"]')
         assert page.evaluate('window.__game.world.timeMode==="day"')
         page.click('[data-time="sunset"]')
-        page.click("#desk-btn")
+        page.evaluate("""() => {
+            const g = window.__game;
+            g.renderer.setAnimationLoop(null);
+            g.audio.init(g.scene);
+            g.xr = true;
+            g.recenter();
+            g.showMain();
+            // Replay a fixed post-contact velocity for scoring and replay tests.
+            window.testContact = kind => {
+                g.ball.vel.set(0, 5.3, kind === 'hand' ? -2.7 : 0);
+                g.onPlayerTouch({kind});
+            };
+        }""")
         assert all(page.evaluate('window.__game.audio.samples'))
-        page.keyboard.press('ArrowDown')
-        page.keyboard.press('Enter')
-        assert page.evaluate('window.__game.menu.page.id==="tour"')
-        page.keyboard.press('Escape')
-        assert page.evaluate('window.__game.menu.page.id==="main"')
         page.evaluate(Path("tests/scenarios.js").read_text())
         page.evaluate(Path("tests/coach.js").read_text())
         page.evaluate(Path("tests/drills.js").read_text())
         page.evaluate(Path("tests/tour.js").read_text())
         page.evaluate(Path("tests/endgames.js").read_text())
         page.evaluate(Path("tests/visual.js").read_text())
-        page.click("#corner")
-        assert page.locator("#challenge").inner_text() == "340"
+        page.evaluate("window.__game.audio.setForeground(false)")
         assert page.evaluate("!window.__game.audio.ambient.isPlaying")
         page.reload()
         page.wait_for_function("!!window.__game")
@@ -56,7 +81,7 @@ def smoke():
         assert not errors, errors
         browser.close()
         server.shutdown()
-        print("Desktop smoke tests passed")
+        print("VR access, game scenarios and rendering tests passed")
 
 
 if __name__ == "__main__":

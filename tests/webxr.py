@@ -85,9 +85,20 @@ def run(runtime):
         assert page.evaluate('''g.input.hands.every(h=>h.handRig.tracked && h.glove.visible &&
           h.handRig.bones.length===16 && h.handRig.bones.every(b=>b.matrix.elements.every(Number.isFinite)) &&
           Math.sign(h.glove.matrix.determinant())===(h.handedness==='right'?-1:1))''')
+        # Starting a two-hand pause must leave the serve untouched.
+        page.evaluate("g.showMain();g.startMatch()")
+        page.wait_for_function("g.phase==='serve' && g.serveStage==='float'")
         page.evaluate("Object.values(device.hands).forEach(h=>h.updatePinchValue(1))")
         page.wait_for_function("g.phase==='paused'")
-        print('Hand switch and two-hand pause')
+        assert page.evaluate("g.serveStage==='float' && g.pausedPhase==='serve'")
+        page.evaluate("Object.values(device.hands).forEach(h=>h.updatePinchValue(0))")
+        page.wait_for_function("g.input.hands.every(h=>!h.selecting)")
+        page.evaluate("g.resume();device.hands.right.updatePinchValue(1)")
+        page.wait_for_function("g.input.hands.some(h=>h.selecting)")
+        assert page.evaluate("g.serveStage==='float'")
+        page.evaluate("device.hands.right.updatePinchValue(0)")
+        page.wait_for_function("g.serveStage==='toss'",timeout=5000)
+        print('Hand switch, two-hand pause without a toss, single pinch release')
         page.evaluate('g.xrSession.end()')
         page.wait_for_function("!g.xr && !document.querySelector('#overlay').classList.contains('hidden')")
         page.evaluate("device.primaryInputMode='controller'")

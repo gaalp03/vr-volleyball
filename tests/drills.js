@@ -6,8 +6,8 @@
     const positions = [];
     for (const score of scores) {
       check(g.phase === 'serve', 'Expected serve');
-      g.desktopServe();
-      g.desktopHit('attack');
+      g.onSelect(g.input.hands[0]);
+      testContact('hand');
       positions.push(g.target.position.toArray());
       g.trainResult(score, 'Test');
       g.nextAfterPoint();

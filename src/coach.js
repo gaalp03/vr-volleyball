@@ -2,27 +2,23 @@
 const STEPS = [
   {
     label: 'Pass', kind: 'platform',
-    xr: 'Bring your hands together at waist height.\nKeep them green as the ball drops.',
-    desktop: 'Let the falling ball come within reach.\nPress Space to pass it upward.',
-    hint: ['Hands together • Waist height', 'Space to pass'],
+    instruction: 'Bring your hands together at waist height.\nKeep the bands green as the ball drops.',
+    hint: 'Hands together • Waist height',
   },
   {
     label: 'Set', kind: 'set',
-    xr: 'Raise both hands above your forehead.\nKeep them yellow and lift into the ball.',
-    desktop: 'Watch the ball above your head.\nPress F to set it upward.',
-    hint: ['Both hands above your head', 'F to set'],
+    instruction: 'Raise both hands above your forehead.\nWatch for yellow bands and lift.',
+    hint: 'Both hands above your head',
   },
   {
     label: 'Serve', kind: 'serve',
-    xr: 'Pull the trigger or pinch to toss.\nSwing through the ball and clear the net.',
-    desktop: 'Press E to toss. Aim across the net.\nLeft click to serve into the court.',
-    hint: ['Toss, then swing forward', 'E to toss • Click to serve'],
+    instruction: 'Pull the trigger or pinch to toss.\nSwing through the ball and clear the net.',
+    hint: 'Toss, then swing forward',
   },
   {
     label: 'Attack', kind: 'hand',
-    xr: 'Watch the ball drop. Swing one hand\nforward to land it across the net.',
-    desktop: 'Aim for open sand across the net.\nLeft click to attack as the ball drops.',
-    hint: ['Swing forward with one hand', 'Aim across the net • Click to strike'],
+    instruction: 'Watch the ball drop. Swing one hand\nforward to land it across the net.',
+    hint: 'Swing forward with one hand',
   },
 ];
 
@@ -32,7 +28,7 @@ export class Coach {
   }
 
   get step() { return STEPS[this.index]; }
-  get hint() { return this.step.hint[this.game.xr ? 0 : 1]; }
+  get hint() { return this.step.hint; }
 
   show(index = 0) {
     const g = this.game;
@@ -53,12 +49,12 @@ export class Coach {
     const lesson = this.step;
     g.openPage({
       id: 'lesson', title: `${index + 1} / ${STEPS.length}   ${lesson.label}`,
-      subtitle: g.xr ? lesson.xr : lesson.desktop,
+      subtitle: lesson.instruction,
       items: [
         { label: 'Start Exercise', primary: true, action: () => this.start() },
         { label: 'Main Menu', action: () => g.showMain() },
       ],
-      footer: g.xr ? 'Face the net and stay inside your boundary' : 'Watch for the green ring when the ball is in reach',
+      footer: 'Face the net and stay inside your boundary',
     });
   }
 

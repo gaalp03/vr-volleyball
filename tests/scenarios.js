@@ -2,7 +2,6 @@
   const g = window.__game;
   const check = (condition, name) => { if (!condition) throw Error(name); };
   const select = label => g.menu.items.find(item => item.label === label).action();
-  g.desktop.lock = () => {};
   select('Court');
   check(g.court.w === 8 && g.court.d === 8 && g.input.head.z === 4, 'Full beach court');
   select('Quick Match');
@@ -38,17 +37,17 @@
   g.pause();
   select('Resume');
   check(g.phase === 'serve', 'Resume serve');
-  g.desktopServe();
+  g.onSelect(g.input.hands[0]);
   g.update(0.05);
-  g.desktopHit('attack');
+  testContact('hand');
   check(g.phase === 'rally', 'Serve was struck');
   for (let i = 0; i < 180 && g.phase === 'rally'; i++) g.update(1 / 60);
   check(g.phase === 'point', 'Serve resolved');
   g.restartMode();
   for (let i = 0; i < 10; i++) {
     check(g.phase === 'serve' && g.train.left === 9 - i, 'Serve counter');
-    g.desktopServe();
-    g.desktopHit('attack');
+    g.onSelect(g.input.hands[0]);
+    testContact('hand');
     g.ball.pos.copy(g.target.position);
     if (i === 0) g.onPlayerTouch({ kind: 'hand' });
     else if (i === 1) {
@@ -68,9 +67,9 @@
   check(g.train.score === 0 && g.train.left === 9, 'Restart challenge');
   g.showMain();
   select('Quick Match');
-  g.desktopServe();
+  g.onSelect(g.input.hands[0]);
   g.update(0.05);
-  g.desktopHit('attack');
+  testContact('hand');
   for (let i = 0; i < 1200 && g.phase === 'rally'; i++) g.update(1 / 60);
   check(g.phase === 'point' && g.tape.last?.duration > 0, 'Captured a live rally');
   g.pause();
@@ -117,14 +116,12 @@
   select('Reduced effects');
   g.fx.fireworks(3);
   check(g.ball.reduced && !g.fx.pending.length, 'Reduced effects');
-  select('VR vibration');
+  select('Vibration');
   check(g.input.haptics === 0, 'Vibration disabled');
-  select('VR serve side');
+  select('Serve side');
   check(g.settings.serveSide === 'Right', 'Right-handed serve');
   select('Stick speed');
   check(g.settings.stickSpeed === 0.5, 'Half speed in VR');
-  select('Mouse speed');
-  check(g.desktop.sensitivity === 1.25, 'Sensitivity multiplier');
   select('Back');
   select('Back');
   select('How to Play');

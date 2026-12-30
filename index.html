@@ -18,11 +18,10 @@
     <header>
       <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21"/><path d="M24 24Q15 14 29 4M24 24Q37 21 40 37M24 24Q20 38 5 32M12 41Q26 40 31 25M44 21Q36 12 21 16M14 6Q6 16 17 32"/></svg>
       Beach Cup
-      <button onclick="document.querySelector('dialog').showModal()">How to play <span>?</span></button>
+      <button onclick="document.querySelector('dialog').showModal()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 5 2l-2 2v1M12 17v.1"/></svg>How to play</button>
     </header>
     <section>
-      <div class="brand-line">Beach Cup <span></span> Pro Series</div>
-      <h1>VR<br><em>Volleyball</em></h1>
+      <h1><em>VR</em><br>Volleyball</h1>
       <div class="setup" hidden>
       <div class="selector"><div class="label">Court size</div>
       <div class="courts" role="group" aria-label="Court size">
@@ -31,18 +30,21 @@
       </div></div>
       <div class="selector"><div class="label">Lighting</div>
       <div class="courts" role="group" aria-label="Lighting">
-        <button data-time="day">Day</button>
-        <button data-time="sunset">Sunset</button>
-        <button data-time="night">Night</button>
+        <button data-time="day"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2V4M12 20V22M2 12H4M20 12H22M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5"/></svg>Day</button>
+        <button data-time="sunset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 16H22M5 20H19M6 16A6 6 0 0 1 18 16M12 3V6M3 7L5 9M21 7L19 9"/></svg>Sunset</button>
+        <button data-time="night"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15A10 10 0 1 1 9 3A9 9 0 0 0 21 15Z"/></svg>Night</button>
       </div></div></div>
       <div class="actions">
         <button id="vr-btn" disabled><svg viewBox="0 0 24 24"><path d="M5 5h14q3 0 3 4v7q0 3-4 3c-3 0-3-4-6-4s-3 4-6 4q-4 0-4-3V9q0-4 3-4Z"/><path d="M6 11h2m8 0h2"/></svg>Enter VR</button>
-        <a class="gallery-link" href="./photos/">View photos</a>
+        <a class="gallery-link" href="./photos/"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><circle cx="8" cy="10" r="2"/><path d="M3 18L9 14L12 16L17 11L22 16"/></svg>View photos</a>
       </div>
       <p id="vr-status" role="status">Checking for a VR headset…</p>
     </section>
     <footer hidden>
-      <div class="tag" id="tour-progress">Beach Tour</div>
+      <div class="tag">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3H18V9A6 6 0 0 1 6 9Z M6 5H2Q2 12 7 12 M18 5H22Q22 12 17 12 M12 15V20 M7 21H17"/></svg>
+        <div>Beach Tour<strong id="tour-progress"></strong></div>
+      </div>
       <div class="records">
         <div>Match wins<strong id="wins">–</strong></div>
         <div>Best serve score<strong id="challenge">–</strong></div>

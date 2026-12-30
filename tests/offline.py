@@ -27,6 +27,8 @@ def run(path):
             g.onSelect(g.input.hands[0]);
             g.update(1/60);
         }""")
+        page.evaluate("document.fonts.ready")
+        assert page.evaluate("document.fonts.check('620 36px Inter') && document.fonts.check('64px Barlow')")
         assert all(page.evaluate("window.__game.audio.samples")), "Bundled audio decode failed"
         assert page.evaluate("window.__game.serveStage === 'toss'")
         page.evaluate("window.__game.pause()")

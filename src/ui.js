@@ -1,7 +1,8 @@
 // VR-ban is használható 3D felület: neon üveg menü, LED kivetítős eredményjelző, felugró üzenetek
 import * as THREE from 'three';
+import { Glass } from './glass.js';
 
-const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
+const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
 
 function roundRect(g, x, y, w, h, r) {
   r = Math.min(r, h / 2, w / 2);
@@ -53,6 +54,10 @@ const DISPLAY = 'Barlow, Impact, sans-serif';
 // All main actions have a 24-unit line icon. Draw on the existing menu texture
 // so neither the number of draw calls nor the raycast geometry changes.
 const icons = {
+  Sun: 'M17 12A5 5 0 1 1 7 12A5 5 0 1 1 17 12 M12 2V4 M12 20V22 M2 12H4 M20 12H22 M5 5L6 6 M18 18L19 19 M5 19L6 18 M18 6L19 5',
+  Sunset: 'M2 16H22 M5 20H19 M6 16A6 6 0 0 1 18 16 M12 3V6 M3 7L5 9 M21 7L19 9',
+  Moon: 'M21 15A10 10 0 1 1 9 3A9 9 0 0 0 21 15Z',
+  Safety: 'M12 2L21 6V12Q20 19 12 22Q4 19 3 12V6Z M8 12L11 15L16 9',
   'Beach Tour': 'M6 3H18V9A6 6 0 0 1 6 9Z M6 5H2Q2 12 7 12 M18 5H22Q22 12 17 12 M12 15V20 M7 21H17',
   'Quick Match': 'M14 2L4 14H11L10 22L20 9H13Z',
   'Daily Targets': 'M21 12A9 9 0 1 1 12 3 M17 12A5 5 0 1 1 12 7 M12 12L21 3 M16 8V4L19 1V5H23L20 8Z',
@@ -100,15 +105,6 @@ function type(g, title, x, y, font, color, width, align='left') {
   g.fillText(String(title),x,y,width);
 }
 
-function stripes(g,x,y,size,color) {
-  g.save();
-  g.translate(x,y);
-  g.transform(1,0,-.32,1,0,0);
-  g.fillStyle = color;
-  for (let i=0; i<3; i++) g.fillRect(i*size*.43,0,size*.28,size);
-  g.restore();
-}
-
 // Show a shaded panel pattern using the equipped kit's three colors.
 function kitBall(g, colors,x,y,r) {
   g.save();
@@ -140,91 +136,134 @@ function kitBall(g, colors,x,y,r) {
   g.restore();
 }
 
-function drawHome(menu) {
-  const {ctx:g, items, page, hover, art} = menu;
-  const {canvas:{width:W,height:H}} = menu;
-  g.clearRect(0,0,W,H);
-  const bg = g.createLinearGradient(0,0,W,H);
-  bg.addColorStop(0,'#102b47');
-  bg.addColorStop(1,'#051324');
-  box(g,8,8,W-16,H-16,bg,38,'#7091a8');
-  stripes(g,76,68,46,gold);
-  type(g,'BEACH CUP',145,90,`82px ${DISPLAY}`,white,510);
-  const meta = page.meta;
-  type(g,meta.scene, 1610,69,`42px ${DISPLAY}`,gold,730,'right');
-  type(g,meta.score,1610,116,`600 31px ${FONT}`,'#d7e8f4',850,'right');
+// The print layer is redrawn only when content changes. Leave the space
+// around every control transparent for the shader's rounded optical edge.
+const accents = [
+  ['#ffd07a','#f48348',[1,.29,.08]],
+  ['#67f3ee','#0ba7af',[.02,.92,.89]],
+  ['#ffa4c3','#e95d8b',[1,.17,.4]],
+  ['#b2b4ff','#6874ef',[.36,.3,1]],
+];
 
-  function tile(index,x,y,w,h,fill) {
-    menu.regions[index] = {x,y,w,h};
-    const hot = index===hover;
-    box(g,x,y,w,h,hot ? '#224666' : fill,22,hot ? gold : '#3a5873',hot?7:2);
-    return hot;
-  }
-  const x = 56, y = 172, w = 673, h = 628;
-  tile(0,x,y,w,h,navy);
+function bead(g, name, x, y, colors) {
   g.save();
-  roundRect(g,x,y,w,h,22);
+  const grad = g.createLinearGradient(x-16,y-48,x+18,y+50);
+  grad.addColorStop(0,colors[0]);
+  grad.addColorStop(1,colors[1]);
+  g.shadowColor = colors[1]+'55';
+  g.shadowBlur = 32;
+  g.shadowOffsetY = 9;
+  box(g,x-48,y-48,96,96,grad,48);
+  g.shadowColor='transparent';
+  const gloss = g.createLinearGradient(x-12,y-48,x+12,y+48);
+  gloss.addColorStop(0,'#ffffffee');
+  gloss.addColorStop(.28,'#ffffff04');
+  gloss.addColorStop(.73,'#ffffff00');
+  gloss.addColorStop(1,'#ffffff66');
+  box(g,x-47,y-47,94,94,gloss,48,'#ffffff70',2);
+  g.shadowColor='#161c5040';
+  g.shadowBlur=6;
+  g.shadowOffsetY=3;
+  g.translate(x,y);
+  g.scale(1.12,1.12);
+  drawIcon(g,name,0,0,'#fff');
+  g.restore();
+}
+
+function arrow(g,x,y,size,color,stem=false) {
+  g.save();
+  g.translate(x,y);
+  g.scale(size/24,size/24);
+  g.lineJoin = g.lineCap = 'round';
+  g.lineWidth = 2.4;
+  g.strokeStyle = color;
+  g.stroke(new Path2D(stem ? 'M-10 0H10 M2 -8L10 0L2 8' : 'M-4 -8L4 0L-4 8'));
+  g.restore();
+}
+
+function drawHome(menu) {
+  const {ctx:g, items, page, art, canvas:{width:W,height:H}} = menu;
+  const meta = page.meta;
+  g.clearRect(0,0,W,H);
+  g.save();
+  g.letterSpacing = '-2px';
+  g.save();
+  g.translate(99,93);
+  g.scale(1.54,1.54);
+  drawIcon(g,'Ball Locker',0,0,white);
+  g.restore();
+  type(g,'Beach Cup',154,97,`750 69px ${FONT}`,white,552);
+  g.letterSpacing = '0px';
+  type(g,meta.score,1252,96,`550 34px ${FONT}`,'#eef5ff',580,'right');
+  const label = meta.scene;
+  box(g,1302,52,312,84,'#12203c6b',42,'#ffffff55');
+  drawIcon(g,label==='Night'?'Moon':label==='Sunset'?'Sunset':'Sun',1362,94,'#ffe0a6');
+  type(g,label,1410,96,`650 35px ${FONT}`,white,175);
+
+  const x = 56, y = 172, w = 673, h = 628;
+  menu.regions[0] = {x,y,w,h,r:52};
+  g.save();
+  roundRect(g,x+6,y+6,w-12,h-12,47);
   g.clip();
   if (art.naturalWidth) {
-    const sw = art.naturalHeight*w/h;
+    const sw = Math.min(art.naturalWidth, art.naturalHeight*w/h);
     g.drawImage(art,(art.naturalWidth-sw)*.89,0,sw,art.naturalHeight,x,y,w,h);
   }
   const fade = g.createLinearGradient(0,y,0,y+h);
-  fade.addColorStop(0,'#06172e00');
-  fade.addColorStop(.35,'#06172e0a');
-  fade.addColorStop(.77,'#041429f4');
-  fade.addColorStop(1,'#041429');
+  fade.addColorStop(0,'#06172e04');
+  fade.addColorStop(.34,'#06172e00');
+  fade.addColorStop(.68,'#07152bba');
+  fade.addColorStop(1,'#061126ed');
   g.fillStyle = fade;
   g.fillRect(x,y,w,h);
-  box(g,x+28,y+28,224,66,'#091a32e8',13);
-  drawIcon(g,'Beach Tour',x+70,y+62,gold);
-  type(g,'CAREER',x+112,y+62,`37px ${DISPLAY}`,white,124);
-  type(g,items[0].label.toUpperCase(),x+34,y+h-212,`100px ${DISPLAY}`,white,w-62);
-  type(g,meta.tour,x+38,y+h-137,`600 36px ${FONT}`,'#e0ebf9',w-70);
-  g.fillStyle = hover===0 ? '#fff1aa' : gold;
-  g.fillRect(x,y+h-92,w,96);
-  type(g,meta.cta,x+38,y+h-45,`50px ${DISPLAY}`,navy,w-154);
-  type(g,'→',x+w-34,y+h-47,`bold 65px ${FONT}`,navy,72,'right');
+  box(g,x+34,y+33,222,70,'#14223ba8',35,'#ffffff6b');
+  drawIcon(g,'Beach Tour',x+81,y+69,'#ffde98');
+  type(g,'Career',x+121,y+69,`650 32px ${FONT}`,white,116);
+  g.letterSpacing = '-3px';
+  type(g,items[0].label,x+44,y+h-260,`760 84px ${FONT}`,white,w-80);
+  g.letterSpacing = '0px';
+  type(g,meta.tour,x+48,y+h-187,`550 37px ${FONT}`,'#eff5ff',w-90);
+  const cta = g.createLinearGradient(x,y+h-130,x,y+h-36);
+  cta.addColorStop(0,'#fff');
+  cta.addColorStop(.48,'#e1f4ff');
+  cta.addColorStop(1,'#badaf5');
+  box(g,x+40,y+h-131,w-80,94,cta,47,'#ffffffcf',3);
+  type(g,meta.cta,x+85,y+h-82,`700 40px ${FONT}`,navy,w-220);
+  arrow(g,x+w-105,y+h-84,45,navy,true);
   g.restore();
-  if (hover===0) {
-    roundRect(g,x,y,w,h,22);
-    g.strokeStyle=gold;
-    g.lineWidth=7;
-    g.stroke();
-  }
 
-  const accents = ['#ffce3b','#53e4ce','#ff987e','#82c4ff'];
   for (let j=0; j<4; j++) {
     const item = items[j+1];
     const ax = 751+(j%2)*447, ay = y+Math.floor(j/2)*324;
     const accent = accents[j];
-    const hot = tile(j+1,ax,ay,425,304,'#132f4d');
-    g.save();
-    roundRect(g,ax,ay,425,304,22);
-    g.clip();
-    g.translate(ax+66,ay+70);
-    g.scale(1.42,1.42);
-    drawIcon(g,item.label,0,0,hot ? gold : accent);
-    g.restore();
-    g.save();
-    g.globalAlpha = hot ? .35 : .11;
-    stripes(g,ax+327,ay+3,89,accent);
-    g.restore();
-    type(g,item.label.toUpperCase(),ax+34,ay+166,`62px ${DISPLAY}`,white,365);
-    type(g,item.note,ax+36,ay+239,`600 35px ${FONT}`,'#c7daee',360);
+    menu.regions[j+1] = {x:ax,y:ay,w:425,h:304,r:50,tint:accent[2]};
+    bead(g,item.label,ax+87,ay+83,accent);
+    arrow(g,ax+366,ay+69,35,'#ffffffa8');
+    g.letterSpacing = '-1.5px';
+    type(g,item.label,ax+36,ay+187,`690 50px ${FONT}`,white,358);
+    g.letterSpacing = '0px';
+    type(g,item.note,ax+38,ay+246,`500 35px ${FONT}`,'#e4edf9',355);
   }
 
-  const count = items.length-5;
-  const span = (W-112+16)/count;
+  const span = (W-112+16)/(items.length-5);
   for (let i=5;i<items.length;i++) {
-    const ax = x+(i-5)*span, ay = 826, item = items[i];
-    const hot = tile(i,ax,ay,span-16,122,'#0e243e');
-    if (item.label==='Ball Locker') kitBall(g,meta.colors,ax+60,ay+61,34);
-    else drawIcon(g,item.label,ax+60,ay+61,hot ? gold : '#a9cbdf');
-    type(g,item.value || item.label,ax+107,ay+62,`bold 39px ${FONT}`,white,span-142);
+    const ax = x+(i-5)*span, ay = 831, item = items[i];
+    menu.regions[i] = {x:ax,y:ay,w:span-16,h:111,r:56};
+    const title = item.value || item.label;
+    g.font = `610 34px ${FONT}`;
+    const tw = Math.min(g.measureText(title).width,span-122);
+    const start = ax + (span-16-tw-65)/2;
+    if (item.label==='Ball Locker') kitBall(g,meta.colors,start+24,ay+56,31);
+    else drawIcon(g,item.label,start+24,ay+56,'#e2f5ff');
+    type(g,title,start+65,ay+58,g.font,white,tw);
   }
-  const lines = page.subtitle.split('\n');
-  lines.forEach((s,i)=>type(g,s,W/2,1027+(i-(lines.length-1)/2)*44,`600 34px ${FONT}`,'#c1d9e8',W-124,'center'));
+  const tip = page.subtitle.replace('\n',' ');
+  g.font = `500 32px ${FONT}`;
+  const tw = Math.min(W-196,g.measureText(tip).width);
+  drawIcon(g,'Safety',W/2-tw/2-34,1025,'#b4e8ff');
+  type(g,tip,W/2-tw/2+12,1027,g.font,'#e9f4ff',tw);
+  g.restore();
+  menu.glass.layout(menu,{x:10,y:10,w:W-20,h:H-20,r:88});
   menu.tex.needsUpdate = true;
 }
 
@@ -259,7 +298,7 @@ function drawChart(g,chart,offset) {
 }
 
 export class MenuPanel {
-  constructor() {
+  constructor(sky) {
     const p = makeCanvasPlane(1024, 1280, 1.05, { depthTest: false, renderOrder: 50, gain: 1.2 });
     Object.assign(this, p);
     // Keep a single raycast target. Swap only its geometry and canvas
@@ -270,6 +309,7 @@ export class MenuPanel {
       mesh.material.color.setScalar(1);
       return {canvas,ctx,tex,width,height,geometry:mesh.geometry,material:mesh.material};
     };
+    this.glass = new Glass(this.mesh, sky);
     this.compact = surface(p);
     this.wide = surface(wide);
     this.art = document.getElementById('key-art');
@@ -280,7 +320,7 @@ export class MenuPanel {
     const cursor = document.createElement('canvas');
     cursor.width = cursor.height = 64;
     const c = cursor.getContext('2d');
-    for (const [radius, color] of [[30,'#06152c'],[24,'#ffffff'],[16,'#07142b'],[10,'#ffce3b']]) {
+    for (const [radius, color] of [[31,'#03162d77'],[27,'#f8feff'],[20,'#11304dcc'],[13,'#c1f7ff']]) {
       c.beginPath(); c.arc(32,32,radius,0,Math.PI*2); c.fillStyle=color; c.fill();
     }
     const cursorMap = new THREE.CanvasTexture(cursor);
@@ -302,6 +342,7 @@ export class MenuPanel {
     this.rowH = 104;
     this.top = 250;
     // The local typeface may still be loading when the first texture is drawn.
+    document.fonts.load('64px Barlow').catch(() => {});
     document.fonts.ready.then(() => { if (this.page) this.draw(); });
   }
 
@@ -311,6 +352,7 @@ export class MenuPanel {
     if (!hit) return;
     marker.position.set((hit.uv.x-.5)*this.width,(hit.uv.y-.5)*this.height,.003);
     const valid = hit.index>=0 && !this.items[hit.index].disabled;
+    if (valid) this.glass.u.focus.value.set((hit.uv.x-.5)*this.canvas.width,(hit.uv.y-.5)*this.canvas.height);
     marker.material.opacity = valid ? 1 : .53;
     marker.scale.setScalar(hand.selecting ? .76 : 1);
   }
@@ -341,11 +383,9 @@ export class MenuPanel {
     g.textBaseline = 'middle';
     stats.forEach(([value, name], i) => {
       const x = 176 + i * 224;
-      g.fillStyle = '#143450';
-      roundRect(g, x - 106, top, 212, 150, 16);
-      g.fill();
-      g.fillStyle = '#ffd252';
-      g.font = `900 49px ${FONT}`;
+      box(g,x-106,top,212,150,'#ffffff17',32,'#ffffff45');
+      g.fillStyle = '#b7ebff';
+      g.font = `730 49px ${FONT}`;
       g.fillText(String(value), x, top + 55, 190);
       g.font = `600 28px ${FONT}`;
       g.fillStyle = '#d7e8ff';
@@ -359,19 +399,19 @@ export class MenuPanel {
     g.save();
     g.textAlign = 'left';
     g.fillStyle = textColor;
-    g.font = `800 42px ${FONT}`;
+    g.font = `690 40px ${FONT}`;
     if (it.colors) {
       // Preview all three panel colors without allocating a 3D model per row.
       g.fillText(it.label, x + 135, y);
       kitBall(g,it.colors,x+75,y,37);
     } else {
       g.fillStyle = it.accent;
-      roundRect(g, x + 20, y - 27, 11, 54, 6);
+      roundRect(g, x + 26, y - 21, 10, 42, 5);
       g.fill();
       g.fillStyle = textColor;
       g.fillText(it.label, x + 58, y);
       g.font = `600 33px ${FONT}`;
-      g.fillText(it.event, x + 248, y);
+      g.fillText(it.event, x + 230, y, 258);
       g.font = '40px Arial';
       g.fillStyle = it.stars ? '#ffb326' : textColor;
       g.fillText('★'.repeat(it.stars) + '☆'.repeat(3 - it.stars), x + 512, y);
@@ -379,7 +419,7 @@ export class MenuPanel {
     g.textAlign = 'right';
     g.font = `700 34px ${FONT}`;
     g.fillStyle = textColor;
-    g.fillText(it.disabled && !it.colors ? 'Locked' : it.detail, x + width - 36, y);
+    g.fillText(it.disabled && !it.colors ? 'Locked' : it.detail, x + width - 36, y, it.colors ? 340 : 215);
     g.restore();
   }
 
@@ -391,7 +431,7 @@ export class MenuPanel {
     if (this.canvas === this.wide.canvas) return drawHome(this);
     const n = this.items.length;
     const subLines = page.subtitle ? String(page.subtitle).split('\n') : [];
-    const subTop = 188 - (subLines.length - 1) * 21;
+    const subTop = 182;
     this.top = Math.max(236, subLines.length ? subTop + subLines.length * 42 + 8 : 200);
     if (page.stats) this.top += 200;
     if (page.id === 'review') this.top = 668;
@@ -406,14 +446,11 @@ export class MenuPanel {
 
     g.save();
     g.translate(0,offset);
-    const bg = g.createLinearGradient(0, 0, W * .6, used);
-    bg.addColorStop(0, '#112e49');
-    bg.addColorStop(1, '#06172b');
-    box(g,20,20,W-40,used-12,bg,35,'#7494ac',3);
-    stripes(g,90,67,55,gold);
-    type(g,page.title.toUpperCase(),181,95,`86px ${DISPLAY}`,white,W-244);
+    g.letterSpacing = '-2px';
+    type(g,page.title,66,95,`720 69px ${FONT}`,white,W-130);
+    g.letterSpacing = '0px';
     if (subLines.length) {
-      subLines.forEach((ln, i) => type(g,ln,68,subTop + i*42,`500 36px ${FONT}`,'#d2e8fa',W-136));
+      subLines.forEach((ln, i) => type(g,ln,68,subTop + i*42,`490 34px ${FONT}`,'#e4efff',W-136));
     }
     g.restore();
 
@@ -423,78 +460,48 @@ export class MenuPanel {
     this.items.forEach((it, i) => {
       const y = this.top + i * this.rowH;
       const bh = this.rowH - 16, x0 = 64, bw = W - 128;
-      this.regions[i] = {x:x0,y,w:bw,h:bh};
-      const hov = i === this.hover && !it.disabled;
-      g.save();
-      const active = it.primary || hov;
-      const txt = it.disabled ? '#aec5da' : active ? navy : white;
-      g.fillStyle = it.disabled ? '#0d2136' : hov ? '#dcf8ff' : it.primary ? gold : '#173653';
-      roundRect(g, x0, y, bw, bh, 16);
-      g.fill();
-      if (!active && !it.disabled) {
-        g.strokeStyle = '#40617e';
-        g.lineWidth = 2;
-        g.stroke();
-      }
-      g.restore();
+      this.regions[i] = {x:x0,y,w:bw,h:bh,r:bh/2,finish:it.disabled ? 3 : it.primary ? 2 : 1};
+      const txt = it.disabled ? '#c1d0e7' : it.primary ? navy : white;
       g.fillStyle = txt;
-      const cy = y + bh / 2 + 2;
-      g.font = `700 ${Math.round(44 * Math.max(0.82, k))}px ${FONT}`;
-      const home = page.id === 'main';
-      if (home) drawIcon(g, it.label, x0 + 60, cy - 2, active ? txt : '#ffcf46');
-      if (home && it.value === undefined) {
-        g.textAlign = 'left';
-        g.fillText(it.label, x0 + 117, cy);
-        if (it.note) {
-          g.textAlign = 'right';
-          g.fillStyle = active ? txt : '#c0d2f3';
-          g.font = `600 32px ${FONT}`;
-          g.fillText(it.note, x0 + bw - 38, cy, 340);
-        } else {
-          g.beginPath();
-          g.moveTo(x0 + bw - 58, cy - 15);
-          g.lineTo(x0 + bw - 44, cy - 2);
-          g.lineTo(x0 + bw - 58, cy + 11);
-          g.strokeStyle = active ? txt : '#bfceec';
-          g.lineWidth = 5;
-          g.stroke();
-        }
-      } else if (it.event || it.colors) {
+      const cy = y + bh / 2 + 1;
+      g.font = `620 ${Math.round(40 * Math.max(0.82, k))}px ${FONT}`;
+      if (it.event || it.colors) {
         this.drawTourRow(it, x0, cy, bw, txt);
       } else if (it.complete !== undefined) {
-        const color = hov ? navy : it.complete ? gold : '#abc8dd';
+        const color = it.complete ? gold : '#abc8dd';
         type(g,it.complete ? '★' : '☆',x0+66,cy,'48px Arial',color,64,'center');
-        type(g,it.label.toUpperCase(),x0+123,cy,`50px ${DISPLAY}`,txt,470);
-        type(g,it.value,x0+bw-44,cy,`bold 44px ${FONT}`,hov ? navy : gold,210,'right');
+        type(g,it.label,x0+123,cy,`660 42px ${FONT}`,txt,470);
+        type(g,it.value,x0+bw-44,cy,`bold 44px ${FONT}`,'#bdeaff',210,'right');
       } else if (it.earned !== undefined) {
         g.textAlign = 'left';
         g.fillStyle = it.earned ? '#ffd45c' : '#c1d5eb';
         g.fillText((it.earned ? '★   ' : '☆   ') + it.label, x0 + 40, cy, bw - 80);
       } else if (it.value !== undefined) {
-        g.textAlign = 'left';
-        g.fillText(it.label, x0 + (home ? 117 : 40), cy);
-        g.textAlign = 'right';
-        g.font = `600 ${Math.round(38 * Math.max(0.85, k))}px ${FONT}`;
-        const vx = x0 + bw - 74;
-        const vw = Math.min(g.measureText(it.value).width, home ? 490 : 395);
-        g.fillText(it.value, vx, cy, vw);
-        // nyíl chipek
-        g.fillStyle = hov ? 'rgba(28,15,46,0.85)' : 'rgba(62,232,255,0.9)';
-        const tri = (x, dir) => {
-          g.beginPath();
-          g.moveTo(x + dir * 10, cy);
-          g.lineTo(x - dir * 8, cy - 12);
-          g.lineTo(x - dir * 8, cy + 12);
-          g.closePath();
-          g.fill();
-        };
-        tri(vx + 36, 1);
-        tri(vx - vw - 30, -1);
+        if (it.value === 'On' || it.value === 'Off') {
+          const on = it.value === 'On';
+          type(g,it.label,x0+42,cy,g.font,txt,bw-290);
+          type(g,it.value,x0+bw-148,cy,`560 32px ${FONT}`,txt,92,'right');
+          box(g,x0+bw-126,cy-24,90,48,on?'#2ac782':'#06152c77',24,'#ffffff50');
+          box(g,x0+bw-(on?79:121),cy-19,38,38,'#f8fdff',19);
+          return;
+        }
+        const titleFont = g.font;
+        g.font = `570 ${Math.round(36 * Math.max(0.85, k))}px ${FONT}`;
+        const vx = x0 + bw - 78;
+        const vw = Math.min(g.measureText(it.value).width,361);
+        type(g,it.value,vx,cy,g.font,it.disabled ? txt : '#c9edff',vw,'right');
+        type(g,it.label,x0+42,cy,titleFont,txt,vx-vw-x0-105);
+        if (!it.disabled) {
+          arrow(g,vx+36,cy,30,'#d0efff');
+          arrow(g,vx-vw-30,cy,-30,'#d0efff');
+        }
         // Keep the entire back arrow clickable even for short values.
         this.regions[i].backEdge = vx-vw-12;
       } else {
         g.textAlign = 'center';
-        g.fillText(it.label, W / 2, cy, bw - 48);
+        g.fillText(it.label, W / 2, cy, bw - 80);
+        if (it.label==='Back') arrow(g,x0+51,cy,-36,txt);
+        else if (!it.primary && !it.disabled) arrow(g,x0+bw-51,cy,32,'#d8eaff');
       }
     });
     if (page.footer) {
@@ -503,6 +510,7 @@ export class MenuPanel {
       g.font = `500 30px ${FONT}`;
       g.fillText(page.footer, W / 2, this.top + n * this.rowH + 30, W - 100);
     }
+    this.glass.layout(this,{x:20,y:20+offset,w:W-40,h:used-12,r:69});
     this.tex.needsUpdate = true;
   }
 
@@ -511,7 +519,13 @@ export class MenuPanel {
     if (!uv) return -1;
     const x = uv.x * this.canvas.width;
     const y = (1 - uv.y) * this.canvas.height;
-    return this.regions.findIndex(b => x>=b.x && x<b.x+b.w && y>=b.y && y<b.y+b.h);
+    return this.regions.findIndex(b => {
+      // Ignore the transparent area outside the lens's rounded corners.
+      const r = Math.min(b.r,b.w/2,b.h/2);
+      const dx = Math.max(0, Math.abs(x-b.x-b.w/2)-b.w/2+r);
+      const dy = Math.max(0, Math.abs(y-b.y-b.h/2)-b.h/2+r);
+      return dx*dx+dy*dy<=r*r;
+    });
   }
 
   center(index) {
@@ -519,9 +533,9 @@ export class MenuPanel {
     return { x:(b.x+b.w/2)/this.canvas.width, y:1-(b.y+b.h/2)/this.canvas.height };
   }
 
-  setHover(i) {
-    if (i !== this.hover) { this.hover = i; this.draw(); return true; }
-    return false;
+  setHover(i, dt, reduced) {
+    this.hover = i;
+    this.glass.update(this, dt, reduced);
   }
 
   /** Bal/jobb oldali kattintás – értékek visszaléptetéséhez. */
@@ -694,9 +708,12 @@ export class Toast {
     const g = this.ctx;
     g.clearRect(0, 0, 1024, 256);
     g.save();
-    box(g,26,30,972,196,'#05172def',24);
-    stripes(g,76,63,38,color);
-    type(g,text,512,sub ? 104 : 128,`${sub ? 90 : 108}px ${DISPLAY}`,color,748,'center');
+    const shade = g.createLinearGradient(0,30,0,226);
+    shade.addColorStop(0,'#304d6bcf');
+    shade.addColorStop(.6,'#08172bef');
+    shade.addColorStop(1,'#183351ec');
+    box(g,26,30,972,196,shade,88,'#d9f3ffb3',3);
+    type(g,text,512,sub ? 98 : 128,`730 ${sub ? 66 : 78}px ${FONT}`,color,825,'center');
     g.restore();
     g.textAlign = 'center';
     g.textBaseline = 'middle';

@@ -16,6 +16,10 @@ Clear your play area, set your headset boundary and check the selected court bef
 
 Choose **Day**, **Sunset** or **Night** on the launcher to set the lighting for play. The cover illustration stays the same. In the headset, aim at a tile and press the trigger or pinch to enter a mode. The circular cursor shows the point of selection.
 
+### In the headset
+
+The glass menu picks up the court’s sky color as you move. Point at a button to light its rim, then pull the trigger or pinch to select it. Choose **Settings → Comfort & Controls → Reduced effects** for steadier highlights, immediate focus changes and a more opaque menu. See the [menu gallery](photos/) for the launcher, sunset and night views.
+
 ## Choose a mode
 
 | Mode | Goal |
@@ -89,7 +93,8 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.
 - `src/config.js`, `ui.js`, `timing.js` and `lobby.css` provide settings, menus, measurements and the launcher.
-- Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
+- `src/glass.js` draws the panel and control lenses together using the court’s existing sky cubemap. The shader approximates refraction with that map. The scene behind the panel shows through alpha blending. Hover changes per-button attributes without uploading the text canvas again.
+- [Inter](assets/Inter-OFL.txt) is the local menu typeface. Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
 - `src/rig.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. High quality adds cross-lighting at night and dynamic shadows.
 - `src/hand.js` animates the XR hands. `src/footprints.js` places up to 40 fading footprints in one draw call.
 - The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry, sky captures and sand textures, plus the original cover and audio assets.

@@ -20,6 +20,7 @@ def pack():
     page = re.sub(r' *<a class="gallery-link".*?</a>\n', '', page)
     css = (ROOT / 'src/lobby.css').read_text(encoding='utf-8')
     css = css.replace('../assets/barlow.ttf', data('font/ttf', (ROOT/'assets/barlow.ttf').read_bytes()))
+    css = css.replace('../assets/inter.woff2', data('font/woff2', (ROOT/'assets/inter.woff2').read_bytes()))
     page = page.replace('./assets/beach.png', data('image/png', (ROOT/'assets/beach.png').read_bytes()))
     page = page.replace('<link rel="stylesheet" href="./src/lobby.css">', '<style>' + css + '</style>')
     modules = {}
@@ -53,7 +54,7 @@ def pack():
     end = page.index('</script>', start)
     page = page[:start] + json.dumps({'imports': modules}) + page[end:]
     page = page.replace("import('./src/main.js')", "import('cup/src/main.js')")
-    for license_path in ['assets/OFL.txt', 'vendor/three/LICENSE', 'assets/CREDITS.md']:
+    for license_path in ['assets/OFL.txt', 'assets/Inter-OFL.txt', 'vendor/three/LICENSE', 'assets/CREDITS.md']:
         notice = (ROOT / license_path).read_text(encoding='utf-8')
         page = page.replace('</body>', '<script type="text/plain">\n' + notice + '\n</script>\n</body>')
     return page

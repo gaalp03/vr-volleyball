@@ -52,6 +52,7 @@ def run(runtime):
             }""", label)
             page.wait_for_function("label => g.menu.items[g.menu.hover]?.label === label", arg=label, timeout=6000)
             assert page.evaluate("g.menu.pointers.some(p=>p.visible)")
+            assert page.evaluate("g.menu.glass.lens.getZ(1+g.menu.hover)>0")
             page.evaluate("device.controllers.right.updateButtonValue('trigger',1)")
             page.wait_for_function("page => g.phase===page || g.menu.page?.id===page", arg=destination, timeout=6000)
             page.evaluate("device.controllers.right.updateButtonValue('trigger',0)")

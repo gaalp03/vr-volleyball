@@ -1,5 +1,9 @@
 # Beach Cup asset sources
 
+## Menu type
+
+The [Inter](https://rsms.me/inter/) Latin variable font by the Inter Project Authors is bundled from `@fontsource-variable/inter@6.0.1` as `assets/inter.woff2` under the [SIL Open Font License 1.1](Inter-OFL.txt).
+
 ## Coast
 
 These [Poly Haven](https://polyhaven.com/license) assets are CC0 1.0.

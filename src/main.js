@@ -44,7 +44,7 @@ const audio = new GameAudio(camera);
 const fx = new FX(scene, quality);
 const game = new Game({
   scene, world, ball, input, ai, audio, fx, renderer, camera, rig,
-  menu: new MenuPanel(), scoreboard: new Scoreboard(), toast: new Toast(),
+  menu: new MenuPanel(scene.background), scoreboard: new Scoreboard(), toast: new Toast(),
 });
 game.recenter(false);
 if (navigator.webdriver) window.__game = game;
@@ -97,7 +97,7 @@ for (const button of lighting) {
 function refreshRecords() {
   showLighting();
   document.getElementById("tour-progress").textContent =
-    `Beach Tour   •   ${game.tour.cleared}/5 rivals   •   ${game.tour.stars}/15 stars`;
+    `${game.tour.cleared}/5 rivals   ·   ${game.tour.stars}/15 stars`;
   for (const key of ['wins', 'challenge', 'training', 'keepup']) {
     document.getElementById(key).textContent = game.best[key];
   }

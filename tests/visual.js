@@ -31,6 +31,37 @@
   ball.reduced = reduced;
   ball.arcade = arcade;
 
+  const menu = g.menu;
+  g.showMain();
+  const glass = menu.glass;
+  const verifyLayout = () => {
+    check(glass.mesh.geometry.instanceCount === menu.items.length+1, 'One lens per button plus the frame');
+    for (const [i,r] of menu.regions.entries()) {
+      check(menu.itemAt(menu.center(i))===i, 'Missing button centre');
+      const corner = {x:(r.x+1)/menu.canvas.width, y:1-(r.y+1)/menu.canvas.height};
+      check(menu.itemAt(corner)===-1,'Transparent corners must not grab the ray');
+      const a = glass.rect;
+      check(Math.abs(a.getX(i+1) - (r.x+r.w/2-menu.canvas.width/2))<.01
+        && Math.abs(a.getY(i+1) - (menu.canvas.height/2-r.y-r.h/2))<.01, 'Lens and text registration');
+    }
+  };
+  verifyLayout();
+  const upload = menu.tex.version;
+  menu.point({index:0}, {index:1,uv:menu.center(1)});
+  menu.setHover(1,1/72,false);
+  const energy = glass.lens.getZ(2);
+  check(energy>0 && energy<1 && glass.u.motion.value===1,'Smooth focus');
+  menu.setHover(2,1/72,true);
+  check(glass.lens.getZ(2)===0 && glass.lens.getZ(3)===1 && !glass.u.motion.value,'Reduced effects');
+  check(menu.tex.version===upload,'Hover uploaded a new menu texture');
+  g.showSettings();
+  verifyLayout();
+  const row=menu.regions.find(r=>r.backEdge);
+  const side=offset=>menu.sideAt({x:(row.backEdge+offset)/menu.canvas.width,y:1-(row.y+row.h/2)/menu.canvas.height});
+  check(side(-18)===-1 && side(36)===1,'Both setting directions');
+  g.showSettings(true);
+  verifyLayout();
+  g.showMain();
   const body = g.ai.athlete.rig.body;
   const weights = body.geometry.attributes.skinWeight;
   check(body.skeleton.bones.length === 14, 'Opponent skeleton');
@@ -41,6 +72,8 @@
     const w = g.world;
     w.setQuality(quality);
     w.setTimeOfDay(time);
+    menu.setHover(1,1/60,time==='night');
+    check(glass.u.sky.value===g.scene.background, 'Updated menu sky');
     g.renderer.render(g.scene,g.camera);
     const lights = g.scene.children.filter(c => c.isSpotLight && c.visible);
     check(lights.length === (quality === 'high' && time === 'night' ? 2 : 0), 'Floodlight state');

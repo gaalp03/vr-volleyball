@@ -277,11 +277,11 @@ export class Game {
     this.openPage({
       id: 'main',
       meta: {
-        scene: TIMES[this.world.timeMode].label.toUpperCase(),
+        scene: TIMES[this.world.timeMode].label,
         score: `${this.best.wins} match wins   •   ${this.tour.stars} / 15 stars`,
         tour: saved ? `vs ${next.name}    ${saved.player} – ${saved.ai}`
-          : this.tour.cleared===TOUR.length ? 'Champion  •  All rivals beaten' : `Stage ${index+1} / 5   •   vs ${next.name}`,
-        cta: saved ? 'CONTINUE TOUR' : this.tour.cleared ? 'VIEW TOUR' : 'START TOUR',
+          : this.tour.cleared===TOUR.length ? 'Champion  •  All rivals beaten' : `Stage ${index+1} of 5   •   vs ${next.name}`,
+        cta: saved ? 'Continue tour' : this.tour.cleared ? 'View tour' : 'Start tour',
         colors: KITS[this.tour.kit].colors,
       },
       title: 'VR VOLLEYBALL',
@@ -831,7 +831,10 @@ export class Game {
     if (this.menu.visible) {
       if (!h.controller.visible) return;
       const hit = this.rayMenu(h.controller);
-      if (hit && hit.index >= 0) this.activateItem(hit.index, hit.uv);
+      if (hit && hit.index >= 0 && !this.menu.items[hit.index].disabled) {
+        this.input.pulse(h, .24, 21);
+        this.activateItem(hit.index, hit.uv);
+      }
       return;
     }
     if (this.phase !== 'serve' || this.serveStage !== 'float') return;
@@ -924,7 +927,7 @@ export class Game {
         }
       }
     }
-    this.menu.setHover(hover);
+    this.menu.setHover(hover, dt, this.settings.reduced);
   }
 
   // ---------------------------------------------------------------- fizika és ütközés

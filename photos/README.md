@@ -2,9 +2,33 @@
 
 These single-camera renders show the game and staged detail views in a test environment. Headset performance and image quality still need device testing.
 
-## In-court menu
+## Main menu at sunset
 
-![Beach Cup modes and settings above the sand at sunset](home.jpg)
+![Glass panels above the sand at sunset](home.jpg)
+
+## VR launcher
+
+![Select a court and lighting before entering VR](cover.jpg)
+
+## Main menu at night
+
+![Menu under the floodlights at night](glass-night.jpg)
+
+## Controller focus
+
+![Simulated controller ray highlighting Daily Targets](focus.jpg)
+
+## Comfort & Controls
+
+![Glass settings panel with toggles for effects and movement](comfort.jpg)
+
+## Beach Tour
+
+![Five opponents in the career menu](tour.jpg)
+
+## Pressure Play
+
+![Choose one of three endgame scenarios](pressure.jpg)
 
 ## Match point
 
@@ -25,14 +49,6 @@ These single-camera renders show the game and staged detail views in a test envi
 ## Floodlights
 
 ![Detail of the LED light banks](lights.jpg)
-
-## Pressure Play
-
-![Choose one of three endgame scenarios](pressure.jpg)
-
-## Beach Tour
-
-![Five opponents in the career menu](tour.jpg)
 
 ## Setting motion
 

@@ -1,6 +1,7 @@
 // Játék beállítások, konstansok és mentés (localStorage)
 
 export const BALL_R = 0.105;        // röplabda sugara (m) – kerület ~66 cm
+export const LINE_WIDTH = 0.06;
 export const GRAVITY = 9.81;
 // Légellenállás: 0.5 * rho * Cd * A / m  (rho=1.2, Cd≈0.47, A=π·r², m=0.27 kg)
 // Kicsit kisebbre vesszük, hogy VR-ban jobban irányítható legyen.
@@ -152,7 +153,7 @@ export function saveSettings(s) {
 }
 
 export function loadBest() {
-  const best = { challenge: 0, training: 0, keepup: 0, wins: 0, pressure: 0 };
+  const best = { challenge: 0, training: 0, keepup: 0, wins: 0, pressure: 0, receive: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(BEST_KEY));
     for (const key of Object.keys(best)) {

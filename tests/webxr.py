@@ -70,7 +70,7 @@ def run(runtime):
           let frame=0;
           g.update=dt=>{
             original(dt);
-            if(g.serveStage!=='toss' || g.phase!=='serve') return;
+            if(g.serveStage!=='toss' || g.phase!=='serve') { g.update=original; return; }
             const target=g.ball.pos.clone();
             target.y-=.08;
             target.z+=Math.max(.05,.42-(frame++)*.05);
@@ -127,6 +127,31 @@ def run(runtime):
         page.wait_for_timeout(200)
         assert abs(page.evaluate('g.input.head.z') - stopped) < 0.001
         print('Stick speed isolation, net limit and pause')
+        # Place the tracked grip in the path of a real incoming float.
+        # Let the normal contact solver grade the pass without injecting a hit.
+        page.evaluate('''() => {
+          device.controllers.left.updateAxes('thumbstick',0,0);
+          g.showMain();
+          g.setCourtMode('small');
+          g.recenter();
+          g.startReceive('float');
+          const ctrl=device.controllers.right;
+          const arm=g.input.hands.find(h=>h.handedness==='right');
+          const original=g.update.bind(g);
+          g.update=dt=>{
+            original(dt);
+            if(g.receive.history.length) { g.update=original; return; }
+            if(g.phase!=='rally' || g.ball.pos.z<0 || g.ball.pos.y>1.8) return;
+            const target=g.ball.pos.clone();
+            target.y=1.05;
+            target.z+=.08;
+            const delta=g.rig.worldToLocal(target).sub(g.rig.worldToLocal(arm.palm.clone()));
+            ctrl.position.x+=delta.x; ctrl.position.y+=delta.y; ctrl.position.z+=delta.z;
+          };
+        }''')
+        page.wait_for_function('g.receive.history.length>0',timeout=15000)
+        assert page.evaluate('g.receive.contacts===1 && g.receive.score>0')
+        print('Serve Lab float received via tracked controller')
         page.evaluate('g.xrSession.end()')
         page.wait_for_function('!g.xr')
         assert not errors, errors

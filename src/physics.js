@@ -5,6 +5,18 @@ import { BALL_R, GRAVITY, DRAG_K } from './config.js';
 const _tmp = new THREE.Vector3();
 const _q = new THREE.Vector3();
 
+// The outside edge of each painted strip is the court boundary.
+// Use the sand contact directly below the ball, including the line itself.
+export function courtCall(p, court) {
+  const side = court.w/2 - Math.abs(p.x);
+  const end = court.d - Math.abs(p.z);
+  const corner = side < 0 && end < 0;
+  const margin = corner ? -Math.hypot(side,end) : Math.min(side,end);
+  const edge = corner ? 'Corner' : side < end ?
+    (p.x < 0 ? 'Left sideline' : 'Right sideline') : 'End line';
+  return {inside:margin >= 0, margin, edge};
+}
+
 // A modest Magnus force makes topspin dip and sidespin bend. Angular
 // velocity stays constant during free flight. Contacts change the spin.
 const MAGNUS = 0.004;
@@ -145,8 +157,8 @@ export function solveOverNet(from, target, T, netTop, margin = 0.12, spin, maxT 
   let t = T;
   let v = solveShot(from, target, t, spin);
   for (let i = 0; i < 14; i++) {
-    const h = heightAtNet(from, v, spin);
-    if (h === null || h > netTop + BALL_R + margin) return { v, T: t };
+    const h = heightAtNet(from, v, spin, netTop);
+    if (h !== null && h > netTop + BALL_R + margin) return { v, T: t };
     if (t + 0.08 > maxT) break;
     t += 0.08;
     v = solveShot(from, target, t, spin);
@@ -155,17 +167,31 @@ export function solveOverNet(from, target, T, netTop, margin = 0.12, spin, maxT 
 }
 
 /** Milyen magasan van a labda, amikor átlépi a z=0 síkot (null ha nem lépi át). */
-export function heightAtNet(from, v, spin) {
+export function heightAtNet(from, v, spin, tape = null) {
   if (Math.abs(v.z) < 1e-4) return null;
   const pos = from.clone();
   const vel = v.clone();
   const dt = 1 / 240;
   const s0 = Math.sign(pos.z);
+  let crossing = null;
+  const radius = BALL_R+.004;
   for (let t = 0; t < 4; t += dt) {
     const y = pos.y, z = pos.z;
     stepBall(pos, vel, dt, spin);
-    if (Math.sign(pos.z) !== s0) return y + (pos.y - y) * z / (z - pos.z);
-    if (pos.y < 0) return null;
+    if (crossing===null && Math.sign(pos.z)!==s0) {
+      crossing = y + (pos.y-y)*z/(z-pos.z);
+      if (tape===null) return crossing;
+    }
+    // A steep descent can clip the top tape after the centre has crossed.
+    // Test the swept sphere through the entire width of the ball. A single
+    // sample at z=0 misses this on short courts with a regulation-height net.
+    if (tape!==null && (Math.abs(z)<radius || Math.abs(pos.z)<radius || z*pos.z<0)) {
+      const dz = pos.z-z, dy = pos.y-y;
+      const k = Math.max(0,Math.min(1,-(z*dz+(y-tape)*dy)/(dz*dz+dy*dy || 1)));
+      if ((z+k*dz)**2 + (y-tape+k*dy)**2 < radius*radius) return -Infinity;
+    }
+    if (crossing!==null && Math.abs(pos.z)>radius) return crossing;
+    if (pos.y<0) return null;
   }
   return null;
 }

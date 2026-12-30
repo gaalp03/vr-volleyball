@@ -66,6 +66,9 @@ def smoke():
         page.evaluate(Path("tests/scenarios.js").read_text())
         page.evaluate(Path("tests/coach.js").read_text())
         page.evaluate(Path("tests/drills.js").read_text())
+        page.evaluate(Path("tests/receive.js").read_text())
+        reach = page.evaluate(Path("tests/attacks.js").read_text())
+        print("128 attacks, max palm to center distances in meters", reach)
         page.evaluate(Path("tests/tour.js").read_text())
         page.evaluate(Path("tests/endgames.js").read_text())
         page.evaluate(Path("tests/visual.js").read_text())
@@ -77,6 +80,7 @@ def smoke():
         assert page.evaluate("window.__game.tour.stars === 7 && window.__game.ball.kit.label === 'Champion'")
         assert page.evaluate("window.__game.tour.saves[2].ai === 1")
         assert page.evaluate("window.__game.best.pressure === 1")
+        assert page.evaluate("window.__game.best.receive === 250")
         assert page.evaluate("window.__game.settings.reduced && window.__game.input.haptics === 0")
         assert not errors, errors
         browser.close()

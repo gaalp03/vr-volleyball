@@ -1,7 +1,8 @@
 // Gépi ellenfél: avatar animációval + döntéshozatal (fogadás, feladás, leütés, adogatás)
 import * as THREE from 'three';
-import { BALL_R } from './config.js';
-import { simulate, solveShot, solveOverNet, flightTimeForApex } from './physics.js';
+import { BALL_R, GRAVITY } from './config.js';
+import { courtCall, simulate, solveShot, solveOverNet, flightTimeForApex } from './physics.js';
+import { Tactics, serveFlight } from './serves.js';
 import { Athlete } from './athlete.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -69,11 +70,14 @@ export class Opponent {
     this.plan = null;
     this.mood = 0;
     this.serveState = null;
+    this.serveClock = -1;
   }
 
   setup(court, diff, rival) {
     this.athlete.wear(rival || HOME_KIT);
     this.style = rival?.style;
+    this.tactics = new Tactics(this.style,this.diffKey || 'normal');
+    this.preparedSpike = false;
     this.poseTimer = 0;
     this.attackSeq = false;
     this.court = court;
@@ -90,6 +94,7 @@ export class Opponent {
     this.vel.set(0, 0);
     this.plan = null;
     this.serveState = null;
+    this.serveClock = -1;
     this.pose = 'ready';
     this.jump = 0;
   }
@@ -119,10 +124,9 @@ export class Opponent {
     const land = simulate(ballPos, ballVel, { net: ctx.net, spin: ctx.spin, maxT: 6 });
     if (land.landed && land.pos.z > 0.05) { this.goHome(); return; } // nálunk nem ér földet
     if (touchNo === 1 && land.landed && !retry) {
-      const out = Math.abs(land.pos.x) > w / 2 + 0.06 || land.pos.z < -d - 0.06;
-      const margin = Math.min(Math.abs(Math.abs(land.pos.x) - w / 2), Math.abs(-land.pos.z - d));
-      const misjudge = margin < 0.35 && Math.random() < diff.aiError * 1.2;
-      if (out !== misjudge) {
+      const {inside,margin} = courtCall(land.pos,this.court);
+      const misjudge = Math.abs(margin) < 0.35 && Math.random() < diff.aiError * 1.2;
+      if (inside === misjudge) {
         // kimegy (vagy azt hiszi) – elengedi
         this.plan = { leave: true, land: land.pos };
         this.target.set(clamp(land.pos.x * 0.6, -w / 2, w / 2), clamp(land.pos.z + 0.8, -d, -0.4));
@@ -138,9 +142,11 @@ export class Opponent {
       attackSeq = this.attackSeq;
       kind = 'bump';
     } else if (touchNo === 2) kind = 'set';
-    else kind = Math.random() < diff.aiSpike ? 'spike' : 'set';
-    const pref = kind === 'bump' ? 0.95 : kind === 'set' ? 2.05 : 2.55 + 0.25;
-    const maxReach = kind === 'spike' ? 3.0 : 2.35;
+    else kind = this.preparedSpike ? 'spike' : 'set';
+    // Reach comes from the same arm lengths and jump as the rendered
+    // athlete. A 2.8 m set must descend before the palm can drive it.
+    const pref = kind === 'bump' ? .95 : kind === 'set' ? 2.02 : 2.49;
+    const maxReach = kind === 'spike' ? 2.58 : 2.16;
 
     // mintavételezés a pályán
     const samples = [];
@@ -157,7 +163,7 @@ export class Opponent {
     let best = null;
     let bestScore = Infinity;
     for (const s of samples) {
-      const standX = s.p.x;
+      const standX = s.p.x + (kind === 'spike' ? .14 : 0);
       const standZ = clamp(s.p.z - off, -d - 2.0, -0.35);
       const dist = Math.hypot(standX - this.pos.x, standZ - this.pos.y);
       const need = (retry ? 0.05 : diff.aiReaction) + dist / (diff.aiSpeed * (this.speedMul || 1));
@@ -188,6 +194,7 @@ export class Opponent {
   goHome() {
     this.plan = null;
     this.target.copy(this.home);
+    this.target.x += this.tactics.cover(this.court.w);
   }
 
   /** Cél pont a játékos térfelén – a játékostól adott távolságra, hogy mozognod kelljen. */
@@ -258,7 +265,9 @@ export class Opponent {
       return { v: solveShot(ballPos, spot, T), kind: 'bump' };
     }
     if (p.kind === 'set' && (p.touchNo === 2 || (p.touchNo === 1 && p.attackSeq))) {
-      const spike = Math.random() < diff.aiSpike;
+      // Commit to the height of the set. Replanning the following touch
+      // must not roll again and turn a low set into an impossible spike.
+      const spike = this.preparedSpike = Math.random() < diff.aiSpike;
       const spot = new THREE.Vector3(clamp(ballPos.x + rand(-0.8, 0.8), -w / 2 + 0.35, w / 2 - 0.35), spike ? 2.8 : 2.1, -Math.min(0.55, d * 0.22));
       const T = flightTimeForApex(ballPos.y, spot.y, Math.max(ballPos.y, spot.y) + rand(0.9, 1.3));
       return { v: solveShot(ballPos, spot, T), kind: 'set' };
@@ -267,11 +276,17 @@ export class Opponent {
     return overNet('free');
   }
 
-  startServe(ballPos) {
+  startServe(ballPos, delivery = null) {
     const { w, d } = this.court;
     this.plan = null;
-    this.serveState = { phase: 'walk', timer: 0 };
-    this.target.set(rand(-w / 2 + 0.3, w / 2 - 0.3), -d - 0.35);
+    this.serveClock = -1;
+    this.serveState = { phase: 'walk', timer: 0, delivery };
+    this.poseTimer = 0;
+    this.pose = 'hold';
+    const origin = delivery?.replay?.origin ?? delivery?.origin;
+    if (origin) this.target.copy(origin);
+    else this.target.set(rand(-w / 2 + 0.3, w / 2 - 0.3), -d - 0.35);
+    ballPos.set(this.pos.x+.12,1.25,this.pos.y+.3);
   }
 
   /** Adogatás – a labdát a kezében tartja, feldobja, majd üt. Visszaad: 'hold' | 'toss' | {hit:v} */
@@ -293,7 +308,14 @@ export class Opponent {
       if (s.timer > 0.8) {
         s.phase = 'toss';
         s.timer = 0;
-        ball.vel.set(0, 4.6, 0.25);
+        // Commit during the toss, before the receiver's final movement.
+        if (!s.delivery) {
+          s.delivery = this.tactics.nextServe(playerPos,this.court);
+          s.fault = Math.random() < this.diff.aiError*.6;
+        }
+        // Toss across the body from the left palm to the right shoulder.
+        this.serveClock = 0;
+        ball.vel.set(-.56, 4.6, .02);
         this.pose = 'serveToss';
         return 'toss';
       }
@@ -303,16 +325,24 @@ export class Opponent {
       if (ball.vel.y < 0 && ball.pos.y < 2.45) {
         this.pose = 'spike';
         this.poseTimer = 0.4;
-        const err = Math.random() < this.diff.aiError * 0.6;
-        let target = this.pickTarget(playerPos, 1.1);
-        if (err) target.z = this.court.d + rand(0.3, 0.9);
-        const T = rand(this.diff.lobTime[0], this.diff.lobTime[1]) * 0.95;
-        ball.spin.set(12, rand(-5, 5), 0);
-        let v;
-        if (err && Math.random() < 0.5) v = solveShot(ball.pos, new THREE.Vector3(ball.pos.x, net.top - 0.3, 0.02), 0.9, ball.spin);
-        else v = solveOverNet(ball.pos, target, T, net.top, 0.25, ball.spin).v;
         this.serveState = null;
-        return { hit: v };
+        const {replay, target, type, direction, duration} = s.delivery;
+        if (replay) {
+          ball.pos.copy(replay.from);
+          ball.spin.copy(replay.spin);
+          return {hit:replay.hit.clone(), type};
+        }
+        if (s.fault) {
+          if (Math.random()<.5) {
+            ball.spin.set(0,0,0);
+            const tape = new THREE.Vector3(ball.pos.x, net.top-.3, .02);
+            return {hit:solveShot(ball.pos,tape,.9,ball.spin),type};
+          }
+          target.z = this.court.d + rand(.3,.9);
+        }
+        const shot = serveFlight(ball.pos,target,type,direction,duration,net);
+        ball.spin.copy(shot.spin);
+        return shot;
       }
       return 'toss';
     }
@@ -326,7 +356,13 @@ export class Opponent {
 
   update(dt, ballPos) {
     // mozgás
+    // The jump outlasts the ball release. Keep the server over the
+    // takeoff spot until the feet come down, even after goHome().
+    if (this.serveClock >= 0) this.serveClock += dt;
+    if (this.serveClock > .91) this.serveClock = -1;
+    const t = this.serveClock;
     const to = _lv.subVectors(this.target, this.pos);
+    if (t >= 0 && t < .73) to.set(0,0);
     const dist = to.length();
     const maxSpeed = (this.diff ? this.diff.aiSpeed : 2.5) * (this.speedMul || 1);
     const desired = dist > 0.02 ? to.multiplyScalar(Math.min(maxSpeed, dist * 6) / dist) : to.set(0, 0);
@@ -337,30 +373,31 @@ export class Opponent {
     this.vel.add(dv);
     this.pos.addScaledVector(this.vel, dt);
 
-    // tervezett érintés időzítés
     let poseWanted = 'ready';
+    let spikeTime = null;
     if (this.plan && !this.plan.leave && !this.plan.miss) {
       this.plan.elapsed += dt;
       const left = this.plan.t - this.plan.elapsed;
-      if (left < 0.55) poseWanted = this.plan.kind;
-      if (this.plan.kind === 'spike') {
-        const t0 = 0.45;
-        this.jump = left < t0 && left > -0.35 ? Math.max(0, Math.sin(((t0 - left) / (t0 + 0.35)) * Math.PI) * 0.45) : Math.max(0, this.jump - dt * 2);
-      }
-    } else if (this.plan && this.plan.miss) {
-      const sp = this.vel.length();
-      if (sp > 1) poseWanted = 'dive';
-    } else {
-      this.jump = Math.max(0, this.jump - dt * 2);
+      if (left < .55) poseWanted = this.plan.kind;
+      if (this.plan.kind === 'spike') spikeTime = -left;
+    } else if (this.plan?.miss && this.vel.length()>1) poseWanted = 'dive';
+    if (this.poseTimer > 0) {
+      this.poseTimer -= dt;
+      poseWanted = this.pose;
+      if (poseWanted==='spike' && t < 0) spikeTime = .32-this.poseTimer;
     }
-    if (this.poseTimer > 0) { this.poseTimer -= dt; poseWanted = this.pose; }
     if (this.serveState) poseWanted = this.pose;
+    if (t >= 0) this.jump = Math.max(0, .35 - .5 * GRAVITY * (t - .45) ** 2);
+    else if (spikeTime !== null) this.jump = Math.max(0, .45 - .5 * GRAVITY * spikeTime ** 2);
+    else this.jump = Math.max(0,this.jump-dt*2);
 
     // test elhelyezés
     this.root.position.set(this.pos.x, this.jump, this.pos.y);
     // a labda felé néz (vagy a játékos felé)
     let face = 0;
-    if (ballPos) face = Math.atan2(ballPos.x - this.pos.x, ballPos.z - this.pos.y);
+    if (ballPos && !this.serveState && t < 0) face = Math.atan2(ballPos.x - this.pos.x, ballPos.z - this.pos.y);
+    // Keep the ball over the hitting shoulder through the attack.
+    if (spikeTime !== null) face *= 1-smooth(-.52,-.22,spikeTime);
     face = clamp(face, -1.2, 1.2);
     this.facing = lerpAngle(this.facing, face, Math.min(1, dt * 6));
     this.root.rotation.y = this.facing;
@@ -372,13 +409,26 @@ export class Opponent {
     this.animT += dt;
     const speed = this.vel.length();
     let key = poseWanted;
-    if (key === 'spike') key = this.plan && this.plan.t - this.plan.elapsed > 0.05 ? 'spikeCock' : 'spikeHit';
+    if (key === 'spike') key = spikeTime !== null && spikeTime < .05 ? 'spikeCock' : 'spikeHit';
+    if (t >= .19 && (this.serveState || t < .53)) key = 'spikeCock';
     if (this.serveState && (this.serveState.phase === 'walk' || this.serveState.phase === 'ready')) key = 'hold';
     const P0 = POSES[key] || POSES.ready;
     const hands = this.hands;
     hands[0].copy(P0.hands[0]);
     hands[1].copy(P0.hands[1]);
     let crouch = P0.crouch, lean = P0.lean;
+    if (t >= 0) {
+      // Load the knees, extend through contact, then absorb the landing.
+      crouch = .38*(1-smooth(.09,.19,t)) + .51*smooth(.60,.72,t)*(1-smooth(.74,.91,t));
+      lean = -.10 + .20*smooth(.31,.44,t) + .25*smooth(.48,.58,t);
+      hands[1].lerp(POSES.spikeHit.hands[1],smooth(.22,.44,t));
+    }
+    if (spikeTime !== null && spikeTime > -.52) {
+      const windup = smooth(-.52,-.37,spikeTime)*(1-smooth(-.36,-.24,spikeTime));
+      crouch = .42*windup + .48*smooth(.20,.32,spikeTime);
+      lean = -.12 + .26*smooth(-.16,0,spikeTime) + .21*smooth(.04,.14,spikeTime);
+      hands[1].lerp(POSES.spikeHit.hands[1],smooth(-.23,-.03,spikeTime));
+    }
     if (key === 'cheer') {
       hands[0].y += Math.sin(this.animT * 12) * 0.08;
       hands[1].y -= Math.sin(this.animT * 12) * 0.08;
@@ -391,18 +441,27 @@ export class Opponent {
     this.root.updateMatrixWorld();
     const A = this.athlete;
     if (ballPos) {
-      const bl = this.root.worldToLocal(_look.copy(ballPos));
+      // Anticipate contact in the final part of the swing. Following only
+      // the current position leaves a smoothed hand behind a fast ball.
+      _look.copy(ballPos);
+      if (this.plan?.contact && this.poseTimer<=0) {
+        const left = this.plan.t-this.plan.elapsed;
+        _look.lerp(this.plan.contact, smooth(.18,.05,left));
+      }
+      const bl = this.root.worldToLocal(_look);
       const dist = bl.distanceTo(A.shoulderC);
       const w = smooth(1.6, 0.55, dist);
       if (w > 0 && (key === 'bump' || key === 'set' || key === 'spikeCock' || key === 'hold')) {
         for (let i = 0; i < 2; i++) {
           const side = i === 0 ? -1 : 1;
-          if (key === 'bump') _v.set(bl.x + side * 0.03, bl.y - 0.11, bl.z + 0.07);
+          if (key === 'bump') _v.set(bl.x + side * 0.045, bl.y - 0.15, bl.z - 0.108);
           else if (key === 'set' || key === 'hold') _v.set(bl.x + side * 0.085, bl.y - 0.06, bl.z - 0.05);
-          else if (i === 0) _v.set(bl.x, bl.y + 0.02, bl.z - 0.1);
+          else if (i === 0) _v.set(bl.x, bl.y-.055, bl.z-(t>=0 ? .12 : .105));
           else continue;
           _v.sub(A.P);
-          hands[i].lerp(_v, w);
+          const extend = t>=0 ? smooth(.28,.415,t) :
+            key==='spikeCock' ? smooth(-.18,-.055,spikeTime) : 1;
+          hands[i].lerp(_v, w*extend);
         }
       }
     }
@@ -410,7 +469,7 @@ export class Opponent {
     const cf = Math.cos(this.facing), sf = Math.sin(this.facing);
     _lv.set(this.vel.x * cf - this.vel.y * sf, this.vel.x * sf + this.vel.y * cf);
     const look = ballPos ? this.root.worldToLocal(_v.copy(ballPos)) : null;
-    A.update(dt, { move: _lv, jump: this.jump, crouch, lean, hands, look, armsBusy: P0.busy, handRate: key === 'spikeHit' ? 30 : 16, armPole: P0.pole });
+    A.update(dt, { move: _lv, jump: this.jump, crouch, lean, hands, look, armsBusy: P0.busy, handRate: t >= 0 || spikeTime!==null || key==='bump' || key==='set' ? 34 : key === 'spikeHit' ? 30 : 16, armPole: P0.pole });
     for (let i = 0; i < 2; i++) {
       const foot = A.ankles[i], spot = this.contacts[i];
       spot.position.set(foot.x, .006 - this.root.position.y, foot.z + .064);

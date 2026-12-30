@@ -1,5 +1,6 @@
 // VR-ban is használható 3D felület: neon üveg menü, LED kivetítős eredményjelző, felugró üzenetek
 import * as THREE from 'three';
+import { BALL_R, LINE_WIDTH } from './config.js';
 import { Glass } from './glass.js';
 
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
@@ -267,6 +268,62 @@ function drawHome(menu) {
   menu.tex.needsUpdate = true;
 }
 
+// Orthographic replay of the scoring instant. Use the actual court dimensions,
+// tape width and ball radius. Only the contact point decides the call.
+function drawLineReview(g, detail, offset) {
+  const {w,d,x,z,edgeX,edgeZ,inside,call,by} = detail;
+  const scale = Math.min(1150,680/(Math.abs(z-edgeZ)+.26),310/(Math.abs(x-edgeX)+.26));
+  const X = courtZ => 512 - (courtZ-(z+edgeZ)/2)*scale;
+  const Y = courtX => 461 + (courtX-(x+edgeX)/2)*scale;
+  const px = X(z), py = Y(x);
+  const tone = inside ? mint : coral;
+  g.save();
+  g.translate(0,offset);
+  g.save();
+  roundRect(g,64,233,896,452,38);
+  g.clip();
+  const surface = g.createLinearGradient(64,233,800,685);
+  surface.addColorStop(0,'#38415a');
+  surface.addColorStop(1,'#111f35');
+  g.fillStyle = surface;
+  g.fillRect(64,233,896,452);
+  const left = X(d), top = Y(-w/2);
+  g.fillStyle = '#187788';
+  g.fillRect(left,top,2*d*scale,w*scale);
+  const strip = Math.max(2,LINE_WIDTH*scale);
+  g.strokeStyle = '#73d0eb';
+  g.lineWidth = strip;
+  g.strokeRect(left+strip/2,top+strip/2,2*d*scale-strip,w*scale-strip);
+  // A 10 cm grid on close calls. Coarsen it on long misses.
+  let cell = scale*.10;
+  while (cell<48) cell *= 2;
+  g.fillStyle = '#f6ffff17';
+  for(let u=64+(X(edgeZ)-64)%cell;u<960;u+=cell) g.fillRect(u,233,1.8,452);
+  for(let v=233+(Y(edgeX)-233)%cell;v<685;v+=cell) g.fillRect(64,v,896,1.8);
+  const r = BALL_R*scale;
+  g.beginPath();
+  g.arc(px,py,r,0,Math.PI*2);
+  g.fillStyle = '#0412245c';
+  g.fill();
+  g.strokeStyle = '#ebf8ffcc';
+  g.lineWidth = 3;
+  g.stroke();
+  g.beginPath();
+  g.moveTo(px,py);
+  g.lineTo(X(edgeZ),Y(edgeX));
+  g.strokeStyle = '#071629';
+  g.lineWidth = 8;
+  g.stroke();
+  g.lineWidth = 4;
+  g.strokeStyle = '#fcfcff';
+  g.stroke();
+  box(g,px-15,py-15,30,30,tone,15,navy,5);
+  g.restore();
+  type(g,call,70,744,textFace(38,670),tone,630);
+  type(g,by,951,744,textFace(34),white,206,'right');
+  g.restore();
+}
+
 function drawChart(g,chart,offset) {
   g.save();
   g.translate(0,offset);
@@ -290,10 +347,99 @@ function drawChart(g,chart,offset) {
     g.stroke();
     if (point.inside) { g.fillStyle=color; g.fill(); }
     else { g.strokeStyle=color; g.lineWidth=5; g.stroke(); }
+    if (point===dots.at(-1)) {
+      g.beginPath();
+      g.arc(x,y,23,0,Math.PI*2);
+      g.strokeStyle=white;
+      g.lineWidth=3;
+      g.stroke();
+    }
   }
   type(g,'Your touch',72,743,`bold 34px ${FONT}`,blue,215);
   type(g,'Opponent',950,743,`bold 34px ${FONT}`,red,200,'right');
   type(g,`${inside} in   /   ${total-inside} out`,512,743,`bold 38px ${FONT}`,white,415,'center');
+  g.restore();
+}
+
+const mint = '#85f3df', ice = '#9bdeff', coral = '#ffae97';
+const textFace = (size,weight=580) => `${weight} ${size}px ${FONT}`;
+
+// The plot is drawn once per page, beneath the same type layer as the buttons.
+function drawReport(g, report, offset) {
+  g.save();
+  g.translate(0,offset);
+  const x = 64, w = 896;
+  box(g,x,232,w,200,'#06162b94',35,'#c7e9ff41');
+  type(g,'Last 16 points',96,278,textFace(36,660),white,360);
+  type(g,'You',686,278,textFace(32),mint,106);
+  type(g,'Rival',842,278,textFace(32),coral,106);
+  box(g,652,264,22,22,mint,11);
+  box(g,808,264,22,22,coral,11);
+  const step = 842/16;
+  for (let i=0;i<16;i++) {
+    const cx = 91+(i+.5)*step;
+    const point = report.points[i];
+    box(g,cx-17,327,34,70,'#e1f4ff12',17);
+    if (!point) continue;
+    const color = point.won ? mint : coral;
+    const cy = point.won ? 344 : 380;
+    box(g,cx-17,cy-17,34,34,color,17);
+    if (point.server==='player') box(g,cx-7,cy-7,14,14,navy,7);
+  }
+  for (const [j,key] of ['player','ai'].entries()) {
+    const {won,played} = report[key];
+    const left = x + j*456;
+    box(g,left,448,440,143,'#ffffff14',30,'#ffffff38');
+    type(g,j ? 'Won receiving' : 'Won serving',left+28,487,textFace(32),white,380);
+    type(g,played ? `${won} of ${played}` : '—',left+28,548,textFace(46,680),j ? ice : mint,380);
+  }
+  box(g,x,609,w,236,'#071c32a8',30,'#c7e9ff41');
+  type(g,'Shots over the net',96,653,textFace(34,650),white,500);
+  type(g,`Avg. hit  ${report.average} km/h`,928,653,textFace(31),ice,360,'right');
+  const scale = 246/Math.max(1,...report.lanes);
+  for (const [i,label] of ['Left','Center','Right'].entries()) {
+    const left = 96+i*291;
+    const amount = report.lanes[i];
+    type(g,label,left,716,textFace(31),white,164);
+    type(g,amount,left+246,716,textFace(34,690),mint,80,'right');
+    box(g,left,747,246,14,'#deefff29',7);
+    if (amount) box(g,left,747,amount*scale,14,mint,7);
+  }
+  const mix = `Forearm ${report.passes}   •   Sets ${report.sets}   •   One hand ${report.strikes}`;
+  type(g,mix,512,803,textFace(31),white,820,'center');
+  g.restore();
+}
+
+function drawServeGuide(g, best, offset) {
+  g.save();
+  g.translate(0,offset);
+  box(g,64,302,896,357,'#06162b94',36,'#c7e9ff41');
+  type(g,'First touch',101,355,textFace(40,650),white,360);
+  type(g,`Best   ${best} / 500`,922,355,textFace(36),ice,381,'right');
+  const scores = [
+    [50,mint,'Control','Keep the next touch within reach'],
+    [30,ice,'Lift','Send the ball above your head'],
+    [10,'#ffde90','Touch','Make contact with the serve'],
+  ];
+  for (const [i,[n,color,label,tip]] of scores.entries()) {
+    const y = 436 + 81*i;
+    box(g,96,y-29,93,58,color+'26',22);
+    type(g,`+${n}`,143,y,textFace(35,660),color,80,'center');
+    type(g,label,210,y,textFace(36,650),color,156);
+    type(g,tip,382,y,textFace(33),white,542);
+  }
+  g.restore();
+}
+
+function drawReceives(g, history, y) {
+  g.save();
+  const width = 896/history.length;
+  for (const [i,n] of history.entries()) {
+    const x = 64+i*width;
+    const tint = n===50 ? mint : n===30 ? ice : n===10 ? '#ffde90' : coral;
+    box(g,x+5,y,width-10,81,'#07192b9c',25,tint+'78');
+    type(g,n || '×',x+width/2,y+41,textFace(39,680),tint,width-18,'center');
+  }
   g.restore();
 }
 
@@ -375,9 +521,8 @@ export class MenuPanel {
 
   get visible() { return this.mesh.visible; }
 
-  drawStats(stats) {
+  drawStats(stats, top) {
     const g = this.ctx;
-    const top = this.top - 192;
     g.save();
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -435,7 +580,10 @@ export class MenuPanel {
     this.top = Math.max(236, subLines.length ? subTop + subLines.length * 42 + 8 : 200);
     if (page.stats) this.top += 200;
     if (page.id === 'review') this.top = 668;
-    if (page.chart) this.top = 808;
+    if (page.chart || page.detail) this.top = 808;
+    if (page.report) this.top = 876;
+    if (page.id==='receive') this.top = 699;
+    if (page.history) this.top += 104;
     const footH = page.footer ? 74 : 34;
     this.rowH = Math.min(104, Math.floor((Hc - 30 - this.top - footH) / Math.max(1, n)));
     const k = this.rowH / 104;
@@ -455,8 +603,12 @@ export class MenuPanel {
     g.restore();
 
     g.textBaseline = 'middle';
+    if (page.detail) drawLineReview(g,page.detail,offset);
     if (page.chart) drawChart(g,page.chart,offset);
-    if (page.stats) this.drawStats(page.stats);
+    if (page.stats) this.drawStats(page.stats, this.top - (page.history ? 296 : 192));
+    if (page.id==='receive') drawServeGuide(g,page.bestReceive,offset);
+    if (page.history) drawReceives(g,page.history,this.top-116);
+    if (page.report) drawReport(g,page.report,offset);
     this.items.forEach((it, i) => {
       const y = this.top + i * this.rowH;
       const bh = this.rowH - 16, x0 = 64, bw = W - 128;

@@ -31,15 +31,29 @@
   select('Close it out');
   g.updateScoreboard();
   check(g.scoreboard.state.situation==='MATCH POINT' && g.score.player===10 && g.score.ai===9,'Closing scenario');
-  land(.2,-1,'player');
+  // At 20 m/s the whole substep ends out. First sand contact is in.
+  g.phase='rally';
+  g.lastToucher='player';
+  g.ball.pos.set(g.court.w/2-.022,.110,-1);
+  g.ball.vel.set(20,-10,0);
+  g.ball.spin.set(0,0,0);
+  g.physicsStep(1/480,true);
+  check(g.phase==='point' && g.chart.dots[0].inside && Math.abs(g.chart.dots[0].margin-.012)<.001,'First sand contact');
+  g.nextAfterPoint();
   check(g.phase==='over' && (g.best.pressure&1),'Practice win');
   select('Shot Chart');
   assertLayout();
+  check(g.menu.page.footer.includes('IN by 1 cm') && g.menu.page.footer.includes('Right sideline'),'Latest landing');
   check(g.chart.visible.length===1 && g.chart.visible[0].inside,'Landing recorded');
+  select('Line Review');
+  assertLayout();
+  check(g.menu.page.detail.inside && g.menu.page.detail.edgeX===g.court.w/2 &&
+    g.menu.items[0].disabled,'Zoom to nearest edge');
+  select('Back');
   g.menu.items[0].action(1);
   check(g.chart.filter==='player' && g.chart.visible.length===1,'Player chart');
   g.menu.items[0].action(1);
-  check(g.chart.visible.length===0,'CPU chart');
+  check(g.chart.visible.length===0 && g.menu.page.footer.includes('No landings'),'CPU chart');
   select('Back');
   select('Pressure Play');
   select('Break the tie');
@@ -48,7 +62,15 @@
   land(g.court.w,1,'ai');
   check(g.phase==='serve' && g.score.player===11 && !g.chart.dots[0].inside,'Win-by-two rule');
   g.pause();
+  g.chart.land({x:-g.court.w/2-.03,z:g.court.d+.04},g.court,'player');
   select('Shot Chart');
+  select('Line Review');
+  check(g.menu.page.detail.call==='OUT by 5 cm  •  Corner','Corner distance');
+  g.menu.items[0].action(-1);
+  check(g.menu.page.detail.by===g.opponentName && !g.menu.page.detail.inside,'Browse earlier landings');
+  g.menu.items[0].action(-1);
+  check(g.menu.page.detail.by==='You','Wrap backwards');
+  select('Back');
   select('Back');
   select('Restart');
   check(g.chart.dots.length===0 && g.score.ai===g.score.player,'Restart scenario');
@@ -58,7 +80,7 @@
   select('Pressure Play');
   select('Save the match');
   check(g.difficulty==='hard' && g.ai.style==='power' && g.score.player===8,'Comeback');
-  for(let i=0;i<65;i++)g.chart.land({x:0,z:-1},g.court,'ai',true);
+  for(let i=0;i<65;i++)g.chart.land({x:0,z:-1},g.court,'ai');
   check(g.chart.dots.length===60,'Bounded chart');
   land(0,1,'ai');
   check(g.phase==='over' && !(g.best.pressure&4),'Loss');

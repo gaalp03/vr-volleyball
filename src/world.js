@@ -2,6 +2,7 @@
 // HDR égbolt + környezeti fény, tükröződő tenger hullámtöréssel, homokdűnék, pálmák,
 // lelátók animált közönséggel, reflektorok, fényfüzérek, fáklyák, sirályok, hajók – és a pálya.
 import * as THREE from 'three';
+import { LINE_WIDTH } from './config.js';
 import { sand, relief } from './coast.js';
 import { floodlights } from './floodlights.js';
 import { Sky, SUN_DIR, DAY_DIR } from './sky.js';
@@ -1155,7 +1156,7 @@ export class World {
     }
     const M = this.courtMats;
     // pályavonalak (kissé kiemelkedő szalagok)
-    const lw = 0.06;
+    const lw = LINE_WIDTH;
     const lines = [
       { geo: new THREE.BoxGeometry(lw, 0.012, 2 * d), matrix: mat(-w / 2 + lw / 2, 0.006, 0) },
       { geo: new THREE.BoxGeometry(lw, 0.012, 2 * d), matrix: mat(w / 2 - lw / 2, 0.006, 0) },

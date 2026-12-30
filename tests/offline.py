@@ -33,9 +33,16 @@ def run(path):
         assert page.evaluate("window.__game.serveStage === 'toss'")
         page.evaluate("window.__game.pause()")
         assert page.evaluate("window.__game.phase === 'paused'")
+        assert page.evaluate("""() => {
+            const g=window.__game;
+            g.showMain();
+            g.startReceive('slice');
+            for (let frame=0;frame<900 && !g.receive.history.length;frame++) g.update(1/72);
+            return g.phase==='point' && g.serveType==='slice' && g.receive.history[0]===0;
+        }""")
         assert not errors, errors
         browser.close()
-        print('Single-file assets, audio, toss and pause passed')
+        print('Single-file assets, audio, toss, pause and Serve Lab passed')
 
 
 if __name__ == '__main__':

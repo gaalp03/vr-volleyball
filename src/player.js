@@ -250,7 +250,10 @@ export class PlayerInput {
       if (sep < 0.24 && a.palm.y < lowY && b.palm.y < lowY) {
         // alkar irány átlaga (kéz → könyök)
         _v.subVectors(a.elbow, a.palm).add(_v2.subVectors(b.elbow, b.palm)).normalize();
-        const n = this.platform.normal.crossVectors(this.right, _v).normalize();
+        const n = this.platform.normal.crossVectors(this.right, _v);
+        // Coincident joints or crossed arms can leave no reliable plane.
+        if (n.lengthSq() < .001) n.set(0,1,0);
+        else n.normalize();
         if (n.y < 0) n.negate();
         this.platform.active = true;
       } else if (sep < 0.45 && a.palm.y > this.head.y - 0.08 && b.palm.y > this.head.y - 0.08) {

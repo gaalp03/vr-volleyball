@@ -28,6 +28,7 @@ The glass menu picks up the court’s sky color as you move. Point at a button t
 | Quick Match | Choose Easy, Normal or Hard, a points target of 11, 15, 21 or 25 and a single set or best of three. Win each set by two. |
 | Daily Targets | Take 10 serves at a repeatable sequence on Normal. A new course starts at midnight UTC. Finish on consecutive days to build a streak. |
 | Serve Party | Two to four players take turns on one device. Each player gets the same five targets. Bullseyes break a points tie. Equal bullseye counts share the win. |
+| Serve Lab | Receive 10 jump serves in Practice. Choose Float, Slice, Topspin or Mixed serves. |
 | Pressure Play | Open Practice to play a one-set finish to 11. Close out a 10–9 lead against Rio, break a 10–10 tie against Kai or come back from 8–10 against Blaze. Win by two. Each scenario awards its own persistent star. |
 | Practice | Try the warm-up, take 10 serves in Serve Challenge, return 20 feeds in Target Training or count consecutive touches in Keep It Up. |
 
@@ -37,7 +38,30 @@ A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center
 
 **Pressure Play** uses each rival’s normal tactics. You serve against Rio and receive against Kai and Blaze. The scenarios keep Tour progress, ordinary match wins, difficulty and set preferences separate.
 
-**Shot Chart** appears in Pause and match results after a ball lands. It shows the last 60 landings in the current match session. Filter by the player who last touched the ball. Blue marks your touch and coral marks the opponent’s. A hollow circle denotes an out ball. Long misses appear at the outer edge. The chart clears when you restart or load a match.
+### Reading the serve
+
+Rivals choose a target during the toss. Floats have little spin. Slices bend sideways and topspin serves dip faster. The opponent’s jumping hand follows the ball through the strike. On Normal and Hard, a rival starts adjusting its defensive position after three returns. It tracks up to six shots that reached the opposing player or landed in bounds on that side. Use a different lane to catch the opponent moving the wrong way.
+
+**Practice → Serve Lab** offers a mixed set and a separate set for each serve type. Watch the server, bring your forearms together and let the ball rise in front of you. The game grades the projected flight immediately after contact, without correcting your aim. Only the highest score on each ball counts.
+
+| First touch | Points |
+| --- | ---: |
+| Miss the serve | 0 |
+| Contact the ball | 10 |
+| Lift the ball at least 15 cm above head height with an upward speed of at least 1 m/s | 30 |
+| Make that lift descend to head height in bounds on your side, within 95 cm horizontally and no more than 25 cm behind you | 50 |
+
+The results show each attempt, your longest run of controlled passes and a suggested drill for your lowest average in a mixed set. A ten-ball session can set a local best out of 500.
+
+**Repeat last serve** gives you five tries at the most recent playable opponent serve. The game reuses the release position, velocity, spin and match speed. This option is available in Serve Lab while the page is open and the court dimensions and net height match. You can also launch it from the final Match Report. Repeats do not change your record or Tour progress.
+
+### Reviewing a match
+
+**Match Report** appears in Pause or on the result screen after a point. It shows the last 16 point winners, your record on serve and receive, average ball speed off your touches, shot distribution at the net and a coaching tip. A dark center marks points you served. Report totals cover the current match session. Loading a saved Tour match starts a fresh report.
+
+**Shot Chart** appears in Pause and match results after a ball lands. It shows the last 60 landings in the current match session. Filter by the player who last touched the ball. Blue marks your touch and coral marks the opponent’s. A hollow circle denotes an out ball. A white ring highlights the latest visible landing. Long misses appear at the outer edge. The chart clears when you restart or load a match.
+
+**Shot Chart → Line Review** zooms in on each landing in the selected filter. Use the arrows to step through them. The dot shows first sand contact. The ring outlines the ball. A contact on the 6 cm strip or its outside edge is in. The game interpolates the instant of contact within the physics step and shows the distance to the edge for close calls within 15 cm.
 
 **Rally Review** is available from Pause after a completed point and from the match recap. Watch the last point or the rally with the most touches from above and from the side. Switch between 0.25×, 0.5× and 1× speed. The board keeps up to the last 24 seconds of each highlighted rally in memory. It uses ball and player positions without recording video or sound. Replays do not carry over to a saved match.
 
@@ -54,7 +78,7 @@ A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center
 | Recenter | Press a thumbstick or select Recenter | Select Recenter in the menu |
 | Menu | Aim and pull the trigger | Point and pinch or touch the panel |
 
-With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green in a passing stance and gold in a setting stance. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing.
+With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green in a passing stance and gold in a setting stance. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing. Shallow impacts drag sand in the direction of travel. Reduced effects keeps the mark and skips flying sand.
 
 **Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects disables these effects and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail.
 
@@ -65,6 +89,7 @@ Run the following checks from the repository root with Node 24+, Python 3, Playw
 ```sh
 node tests/physics.mjs
 node tests/daily.mjs
+node tests/serves.mjs
 python3 tests/smoke.py
 python3 tools/standalone.py Beach-Cup.html
 python3 tests/offline.py Beach-Cup.html
@@ -72,9 +97,9 @@ npm install --prefix /tmp/beach-xr --ignore-scripts --no-audit --no-fund iwer@2.
 python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
-- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage.
-- The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
-- The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
+- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history.
+- The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
+- The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float in Serve Lab, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day` or `?q=high&time=night`.
 
 ### Quest validation
@@ -89,6 +114,7 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 
 - `src/main.js` manages rendering, the launcher and XR sessions.
 - `src/game.js`, `physics.js`, `player.js`, `opponent.js` and `athlete.js` handle rules, motion, input and opponents.
+- `src/serves.js` handles spin profiles, defensive coverage and Serve Lab. `src/report.js` tracks session statistics.
 - `src/endgames.js` defines the three pressure scenarios, match-point logic and landing chart.
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.

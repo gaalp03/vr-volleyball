@@ -31,6 +31,16 @@
   ball.reduced = reduced;
   ball.arcade = arcade;
 
+  const fx = g.fx;
+  const oldReduction = fx.reduced;
+  fx.setReduced(true);
+  fx.sand(position,position.clone().set(8,-3,0));
+  const stamp = fx.craterStamp;
+  check(!fx.soft.queue.length && stamp.scale.z>stamp.scale.x && Math.abs(stamp.rotation.y-Math.PI/2)<.01,'Reduced effects preserve directional marks only');
+  fx.sand(position,position.clone().set(0,-8,0));
+  check(stamp.scale.z===stamp.scale.x,'Vertical impact is circular');
+  fx.setReduced(oldReduction);
+
   const menu = g.menu;
   g.showMain();
   const glass = menu.glass;

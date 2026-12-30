@@ -1,6 +1,38 @@
 # Beach Cup • In-game photos
 
-These single-camera renders show the game and staged detail views in a test environment. Headset performance and image quality still need device testing.
+These single-camera renders show the game and staged detail views in a test environment. Scores and landing charts use sample data. Headset performance and image quality still need device testing.
+
+## Jump serve
+
+![Staged close-up of the opponent striking a serve at sunset](jump-serve.jpg)
+
+## Receiving a float
+
+![View from the receiving side during a jump serve](service.jpg)
+
+## Serve Lab
+
+![Scoring guide and choice of serve type for a ten-ball practice session](serve-lab.jpg)
+
+## Serve Lab results
+
+![Sample receiving scores and a suggested slice drill](receive-result.jpg)
+
+## Third touch
+
+![Blaze attacks the set during a simulated rally](spike.jpg)
+
+## Match Report
+
+![Sample point winners, shot speeds and lane distribution](report.jpg)
+
+## Shot Chart
+
+![Sample landings with the latest landing highlighted](chart.jpg)
+
+## Line Review
+
+![Sample close call inside the right sideline](line-review.jpg)
 
 ## Main menu at sunset
 

@@ -41,8 +41,8 @@ void main() {
   float r = length(vUv);
   float ang = atan(vUv.y, vUv.x);
   float jag = 0.06 * sin(ang * 7.0) + 0.04 * sin(ang * 13.0 + 1.0);
-  float dark = smoothstep(0.62 + jag, 0.15, r);
-  float rim = smoothstep(1.0, 0.8 + jag, r) * smoothstep(0.5 + jag, 0.78 + jag, r);
+  float dark = 1.0 - smoothstep(0.15, 0.62 + jag, r);
+  float rim = (1.0 - smoothstep(0.8 + jag, 1.0, r)) * smoothstep(0.5 + jag, 0.78 + jag, r);
   vec3 c = mix(vec3(0.22, 0.15, 0.08), vec3(1.0, 0.9, 0.74), rim / (dark + rim + 1e-3)) * uLight;
   float a = (dark * 0.42 + rim * 0.3) * vA;
   if (a < 0.003) discard;
@@ -129,7 +129,7 @@ export class FX {
     this.craters.renderOrder = 2;
     this.craterLife = new Float32Array(this.craterN).fill(99);
     this.craterIdx = 0;
-    const o = new THREE.Object3D();
+    const o = this.craterStamp = new THREE.Object3D();
     o.position.y = -50;
     o.updateMatrix();
     for (let i = 0; i < this.craterN; i++) this.craters.setMatrixAt(i, o.matrix);
@@ -192,21 +192,27 @@ export class FX {
   }
 
   /** Becsapódás a homokban: homokszemek, porfelhő, nyom. */
-  sand(pos, strength) {
-    const s = Math.min(1.4, strength / 7);
-    const cnt = this.n(14 + s * 30);
+  sand(pos, velocity) {
+    // The normal component digs in. Tangential motion drags grains
+    // downstream and leaves a longer mark on shallow impacts.
+    const lateral = Math.hypot(velocity.x,velocity.z);
+    const s = Math.min(1.4, -velocity.y / 7);
+    const skid = Math.min(1,lateral / (2-velocity.y));
+    const drift = Math.min(.13,1.8/Math.max(1,lateral));
+    const dx = velocity.x*drift, dz = velocity.z*drift;
+    const cnt = this.reduced ? 0 : this.n(14 + s * 30);
     for (let i = 0; i < cnt; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = rand(0.6, 2.2) * (0.5 + s);
       const k = rand(0.75, 1.05);
       this.soft.spawn({
         x: pos.x + rand(-0.06, 0.06), y: 0.03, z: pos.z + rand(-0.06, 0.06),
-        vx: Math.cos(a) * sp, vy: rand(1.2, 3.2) * (0.5 + s), vz: Math.sin(a) * sp,
+        vx: Math.cos(a) * sp + dx, vy: rand(1.2, 3.2) * (0.5 + s), vz: Math.sin(a) * sp + dz,
         life: 0, max: rand(0.5, 0.9), s0: rand(0.018, 0.035), s1: 0.015,
         r: 0.78 * k, g: 0.62 * k, b: 0.42 * k, a0: 0.95, grav: 9.8, drag: 0.6, shape: 1, rot: 0, rotV: 0, floor: 0.01, fadePow: 4,
       });
     }
-    for (let i = 0; i < this.n(5 + s * 6); i++) {
+    for (let i = 0; i < (this.reduced ? 0 : this.n(5 + s * 6)); i++) {
       const a = Math.random() * Math.PI * 2;
       this.soft.spawn({
         x: pos.x, y: 0.08, z: pos.z, vx: Math.cos(a) * rand(0.2, 0.7), vy: rand(0.2, 0.6), vz: Math.sin(a) * rand(0.2, 0.7),
@@ -217,11 +223,11 @@ export class FX {
     // nyom
     const i = this.craterIdx;
     this.craterIdx = (i + 1) % this.craterN;
-    const o = new THREE.Object3D();
-    const r = 0.3 + s * 0.12;
-    o.position.set(pos.x, 0.004, pos.z);
-    o.rotation.y = Math.random() * 6.28;
-    o.scale.set(r, 1, r);
+    const o = this.craterStamp;
+    const r = .22 + s * .10;
+    o.position.set(pos.x+dx*.022, .004, pos.z+dz*.022);
+    o.rotation.y = Math.atan2(velocity.x,velocity.z);
+    o.scale.set(r, 1, r*(1+.64*skid));
     o.updateMatrix();
     this.craters.setMatrixAt(i, o.matrix);
     this.craters.instanceMatrix.needsUpdate = true;

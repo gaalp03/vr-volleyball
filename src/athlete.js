@@ -16,15 +16,19 @@ function ik(S, T, l1, l2, pole, outMid, outEnd) {
   _a.subVectors(T, S);
   let L = _a.length();
   const maxL = l1 + l2 - 1e-3;
-  if (L < 1e-4) { _a.set(0, -1, 0); L = 1e-4; }
-  _a.divideScalar(L);
+  if (L < 1e-4) _a.set(0, -1, 0);
+  else _a.divideScalar(L);
   L = clamp(L, Math.abs(l1 - l2) + 0.02, maxL);
   outEnd.copy(S).addScaledVector(_a, L);
   const x = (l1 * l1 - l2 * l2 + L * L) / (2 * L);
   const h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
   _b.subVectors(pole, S);
   _b.addScaledVector(_a, -_b.dot(_a));
-  if (_b.lengthSq() < 1e-8) _b.set(0, 0, 1).addScaledVector(_a, -_a.z);
+  if (_b.lengthSq() < 1e-8) {
+    // When the pole lies on the limb, choose a nonparallel bend axis.
+    if (Math.abs(_a.z) < .9) _b.set(0, 0, 1).addScaledVector(_a, -_a.z);
+    else _b.set(0, 1, 0).addScaledVector(_a, -_a.y);
+  }
   _b.normalize();
   outMid.copy(S).addScaledVector(_a, x).addScaledVector(_b, h);
 }
@@ -83,7 +87,7 @@ export class Athlete {
     const run = clamp(speed / 2.2, 0, 1);
     this.gait += (run - this.gait) * k;
     this.phase += dt * (3.0 + speed * 2.6);
-    const air = s.jump > 0.03;
+    const air = Math.min(1, s.jump / .18);
     const [P, U, F, Rt, C, S0, S1, E0, E1, H0, H1, K0, K1, A0, A1, N] = this.v;
 
     // medence + gerinc
@@ -129,7 +133,7 @@ export class Athlete {
       A.set(side * stance, 0.069, (i === 0 ? 0.05 : -0.05) * (1 - this.gait));
       A.addScaledVector(mdir, Math.sin(ph) * amp);
       A.y += Math.max(0, Math.cos(ph)) * 0.16 * this.gait;
-      if (air) { A.y += 0.12; A.z -= 0.08; }
+      A.y += .12 * air; A.z -= .08 * air;
       const hip = this.hip[i].copy(P).addScaledVector(Rt, side * 0.095).addScaledVector(U, -0.05);
       const pole = this.pole.copy(hip).addScaledVector(F, 0.6).addScaledVector(Rt, side * 0.08);
       ik(hip, A, 0.46, 0.45, pole, i === 0 ? K0 : K1, A);

@@ -43,6 +43,8 @@ A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center
 | Recenter | Press a thumbstick | Automatic at start |
 | Menu | Point and trigger, pinch or touch | Click |
 
+With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green in a passing stance and gold in a setting stance. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing.
+
 On desktop, the reticle turns green in striking range. An arrow points toward the ball when it leaves the screen. The court map shows your position, the opponent, the ball and drill targets. If the browser declines mouse capture, move the cursor within the window to aim.
 
 **Settings → Comfort & Controls** adjusts the landing marker, effects, VR toss side, vibration, stick movement and speed, desktop map and mouse speed. Reduced effects also starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail. Bloom runs only on desktop.
@@ -62,8 +64,8 @@ python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
 - The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage.
-- The desktop checks step the game clock, combining simulated input, live ball physics and scripted outcomes to check the menus, modes, match progression, records and reloads. The offline test loads the packed HTML contents into Chromium with networking disabled.
-- The WebXR check uses an emulated Quest 3 profile. It renders one stereo frame and exercises controller selection, tossing, grip contact, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
+- The desktop checks step the game clock, combining simulated input, live ball physics and scripted outcomes to check the menus, modes, match progression, records and reloads. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights and the footprint pool. The offline test loads the packed HTML contents into Chromium with networking disabled.
+- The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day`, `?q=high&time=night` or `?bloom=0`.
 
 ### Quest validation
@@ -83,4 +85,5 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/config.js`, `ui.js`, `timing.js`, `hud.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
 - `src/rig.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. High quality adds cross-lighting at night and dynamic shadows.
+- `src/hand.js` animates the XR hands. `src/footprints.js` places up to 40 fading footprints in one draw call.
 - The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry, sky captures and sand textures.

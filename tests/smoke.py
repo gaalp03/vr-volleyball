@@ -17,6 +17,8 @@ def smoke():
         Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
         page = browser.new_page(viewport={"width": 960, "height": 600})
+        page.set_default_timeout(90000)
+        page.on("console", lambda m: errors.append(m.text[:600]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{server.server_port}/?q=normal&sky=128")
         page.wait_for_function("!!window.__game")
@@ -30,6 +32,7 @@ def smoke():
         page.evaluate(Path("tests/coach.js").read_text())
         page.evaluate(Path("tests/drills.js").read_text())
         page.evaluate(Path("tests/tour.js").read_text())
+        page.evaluate(Path("tests/visual.js").read_text())
         page.click("#corner")
         assert page.locator("#challenge").inner_text() == "340"
         page.reload()

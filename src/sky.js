@@ -1,5 +1,5 @@
-// Égbolt: procedurális HDR ég (naplemente felhőkkel / csillagos éjszaka holddal),
-// egyszer kirajzolva egy kocka textúrába (háttér) + PMREM környezeti fény a PBR anyagokhoz.
+// Captured daytime and sunset skies plus a procedural night sky,
+// baked into a background cubemap and PMREM lighting for PBR materials.
 import * as THREE from 'three';
 import { day, sunset } from './coast.js';
 import { GLSL_NOISE } from './util.js';

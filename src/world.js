@@ -659,51 +659,51 @@ export class World {
 
   // ---------------------------------------------------------------- lelátók és közönség
   makeSpectator(detailed) {
-    const personParts = [];
-    const addP = (geo, matrix, part, arm = 0) => {
-      const g = geo.index ? geo.toNonIndexed() : geo;
-      g.applyMatrix4(matrix);
-      const n = g.attributes.position.count;
-      g.setAttribute('aPart', new THREE.Float32BufferAttribute(new Float32Array(n).fill(part), 1));
-      g.setAttribute('aArm', new THREE.Float32BufferAttribute(new Float32Array(n).fill(arm), 1));
-      personParts.push(g);
-    };
-    // Seated spectators with bent knees, necks, hair and shaded eyewear.
-    const n = detailed ? 7 : 5;
-    const tube = (r0,r1,h) => new THREE.CylinderGeometry(r0,r1,h,n,1,true);
-    addP(tube(.2,.157,.53), mat(0,.71,0,.1,0,0,1,1,.62), 1);
-    addP(tube(.14,.20,.076), mat(0,1,.037,0,0,0,1,1,.63), 1);
-    addP(tube(.056,.067,.12), mat(0,1.075,.034), 0);
-    addP(new THREE.SphereGeometry(.097,n,detailed ? 6 : 4),mat(0,1.19,.065,0,0,0,.92,1.28,1.06),0);
-    addP(new THREE.SphereGeometry(.104,n,3,0,Math.PI*2,Math.PI*.56),mat(0,1.226,.052,-.32,0,0,.96,1.06,1.02),2);
-    addP(new THREE.BoxGeometry(.152,.028,.026),mat(0,1.201,.151),2);
-    for (const s of [-1,1]) {
-      addP(tube(.098,.071,.37), mat(s*.104,.477,.134,-1.55,0,0),3);
-      addP(tube(.059,.04,.45), mat(s*.124,.256,.298),0);
-      addP(tube(.067,.06,.169),mat(.207*s,.92,.032,-.28),1,s);
-      addP(tube(.054,.038,.432),mat(.219*s,.677,.142,-.414),0,s);
-      if (detailed) addP(new THREE.BoxGeometry(.082,.069,.202),mat(s*.124,.04,.366),3);
-    }
-    const pg = new THREE.BufferGeometry();
-    {
-      let n = 0;
-      for (const g of personParts) n += g.attributes.position.count;
-      const P = new Float32Array(n * 3), N = new Float32Array(n * 3), A = new Float32Array(n), B = new Float32Array(n);
-      let o = 0;
-      for (const g of personParts) {
-        const c = g.attributes.position.count;
-        P.set(g.attributes.position.array, o * 3);
-        N.set(g.attributes.normal.array, o * 3);
-        A.set(g.attributes.aPart.array, o);
-        B.set(g.attributes.aArm.array, o);
-        o += c;
+    // Each profile follows the center line of a seated body part. Keep
+    // the rings indexed and share the same vertices as the arms wave.
+    const positions = [], parts = [], arms = [], indices = [];
+    const n = detailed ? 8 : 5;
+    const loft = (part, rings, mirror = 1, arm = 0, sides = n) => {
+      for (let j = 0; j < rings.length; j++) {
+        const [y, rx, rz, z, x = 0] = rings[j];
+        const start = parts.length;
+        for (let i=0; i<sides; i++) {
+          const a = i * Math.PI * 2 / sides;
+          positions.push(mirror*x + rx*Math.sin(a), y, z + rz*Math.cos(a));
+          parts.push(part);
+          arms.push(arm);
+          if (j) {
+            const k = start + i, l = start + (i+1)%sides;
+            indices.push(k-sides,l-sides,l, k-sides,l,k);
+          }
+        }
       }
-      pg.setAttribute('position', new THREE.BufferAttribute(P, 3));
-      pg.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-      pg.setAttribute('aPart', new THREE.BufferAttribute(A, 1));
-      pg.setAttribute('aArm', new THREE.BufferAttribute(B, 1));
+    };
+    loft(1, [[.425,.157,.114,-.01],[.55,.18,.125,.012],[.671,.154,.103,.015],
+      [.838,.19,.132,.029],[.954,.195,.118,.043],[1.008,.161,.093,.049],[1.037,.066,.059,.055]]);
+    loft(0, [[1.008,.065,.063,.054],[1.12,.052,.054,.072]]);
+    loft(0, [[1.072,.022,.031,.127],[1.105,.058,.078,.093],[1.173,.082,.097,.083],
+      [1.249,.083,.086,.084],[1.293,.045,.053,.08]]);
+    loft(2, [[1.208,.089,.1,.079],[1.27,.09,.097,.075],[1.31,.062,.07,.07],[1.327,.002,.003,.07]]);
+    if (detailed) loft(0, [[1.151,.018,.02,.169],[1.201,.007,.01,.169]],1,0,4);
+    for (const s of [-1,1]) {
+      loft(4, [[1.17,.029,.009,.176,.038],[1.203,.048,.018,.17,.039]],s,0,5);
+      loft(3, [[.402,.089,.218,.153,.102],[.535,.092,.249,.161,.102]],s);
+      loft(0, [[.05,.037,.039,.334,.14],[.3,.062,.069,.334,.127],[.505,.067,.068,.342,.115]],s);
+      loft(3, [[.016,.052,.124,.395,.142],[.062,.051,.113,.392,.142],[.1,.04,.05,.334,.14]],s);
+      loft(1, [[.814,.069,.079,.095,.206],[.955,.076,.077,.054,.191],
+        [1.002,.058,.065,.05,.176],[1.012,.025,.042,.044,.155]],s,s);
+      loft(0, [[.429,.019,.02,.371,.12],[.506,.04,.057,.322,.127],
+        [.554,.033,.039,.278,.154],[.655,.049,.058,.16,.209],
+        [.698,.046,.048,.132,.218],[.846,.056,.055,.086,.201]],s,s);
     }
-    return pg;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute('aArm',new THREE.Float32BufferAttribute(arms,1));
+    geo.setAttribute('aPart',new THREE.Float32BufferAttribute(parts,1));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
   }
 
   buildStands() {
@@ -743,20 +743,40 @@ export class World {
     this.bannerMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.5, emissive: 0xffffff, emissiveMap: bt, emissiveIntensity: 0.15 });
     this.scene.add(new THREE.Mesh(mergeGeos(banners), this.bannerMat));
 
-    // közönség: egyetlen instancolt mesh, a mozgás (ugrálás, integetés) a GPU-n fut
+    // Cull each seating section independently. Both detail levels share instance buffers.
     this.spectators = { high: this.makeSpectator(true), normal: this.makeSpectator(false) };
-    const pg = this.spectators[this.quality];
-    const count = rows * cols * 2;
-    const shirt = new Float32Array(count * 3), skin = new Float32Array(count * 3), par = new Float32Array(count * 4);
+    this.sections = [];
+    const size = 4;
+    const capacity = rows * size;
     const shirtCols = [0x833e32, 0xdbac4b, 0x345f89, 0xd5d4cb, 0x586952, 0xa6643c, 0x474353, 0x204f52, 0xbe7776, 0x262930, 0x60303d, 0x407784];
     const skins = [[0.62, 0.36, 0.24], [0.48, 0.27, 0.16], [0.26, 0.14, 0.08], [0.75, 0.5, 0.36], [0.16, 0.09, 0.05]];
     const c = new THREE.Color();
     const cm = new THREE.MeshStandardMaterial({ roughness: 0.8 });
-    this.crowd = new THREE.InstancedMesh(pg, cm, count);
+    const section = () => {
+      const shirt = new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
+      const skin = new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
+      const par = new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4);
+      const variants = {};
+      for (const [level, source] of Object.entries(this.spectators)) {
+        const geo = new THREE.BufferGeometry();
+        geo.setIndex(source.index);
+        for (const [key, attr] of Object.entries(source.attributes)) geo.setAttribute(key, attr);
+        geo.setAttribute('iShirt', shirt);
+        geo.setAttribute('iSkin', skin);
+        geo.setAttribute('iPar', par);
+        variants[level] = geo;
+      }
+      const mesh = new THREE.InstancedMesh(variants[this.quality], cm, capacity);
+      mesh.receiveShadow = true;
+      mesh.count = 0;
+      this.scene.add(mesh);
+      this.sections.push({mesh,variants});
+      return { mesh, shirt, skin, par };
+    };
     const o3 = new THREE.Object3D();
-    let k = 0;
     for (const side of [-1, 1]) {
       const G = standM(side);
+      const blocks = Array.from({length:cols/size}, section);
       for (let r = 0; r < rows; r++) {
         for (let i = 0; i < cols; i++) {
           const empty = R() < 0.15;
@@ -765,23 +785,21 @@ export class World {
           o3.rotation.set(0, (side > 0 ? -Math.PI / 2 : Math.PI / 2) + (R() - 0.5) * 0.5, 0);
           o3.scale.setScalar(0.89 + R() * 0.21);
           o3.updateMatrix();
-          this.crowd.setMatrixAt(k, o3.matrix);
+          const { mesh, shirt, skin, par } = blocks[Math.floor(i/size)];
+          const k = mesh.count;
+          mesh.setMatrixAt(k, o3.matrix);
           c.setHex(shirtCols[Math.floor(R() * shirtCols.length)]);
-          shirt.set([c.r, c.g, c.b], k * 3);
-          skin.set(skins[Math.floor(R() * skins.length)], k * 3);
-          par.set([R() * 6.28, R(), R() * 0.6 + 0.4, R() < 0.85 ? 0.55 + R() * 0.45 : 0.15], k * 4);
+          shirt.setXYZ(k, c.r, c.g, c.b);
+          skin.setXYZ(k, ...skins[Math.floor(R() * skins.length)]);
+          par.setXYZW(k, R()*6.28, R(), R()*.6+.4, R()<.85 ? .55+R()*.45 : .15);
           // Keep the random sequence identical but skip rendering empty seats.
-          if (!empty) k++;
+          if (!empty) mesh.count++;
         }
       }
     }
-    this.crowd.count = k;
-    pg.setAttribute('iShirt', new THREE.InstancedBufferAttribute(shirt, 3));
-    pg.setAttribute('iSkin', new THREE.InstancedBufferAttribute(skin, 3));
-    pg.setAttribute('iPar', new THREE.InstancedBufferAttribute(par, 4));
-    // Both detail levels reference the same animation and color buffers.
-    for (const geometry of Object.values(this.spectators)) {
-      for (const key of ['iShirt', 'iSkin', 'iPar']) geometry.setAttribute(key, pg.attributes[key]);
+    for (const {mesh} of this.sections) {
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere.radius += .78; // Raised arms and jumping during a cheer.
     }
     const U = this.crowdU;
     cm.onBeforeCompile = (sh) => {
@@ -793,7 +811,7 @@ export class World {
           uniform float uTime; uniform float uExcite;
           varying vec3 vCrowd;
           float crowdArm(){ float ex = uExcite * iPar.w;
-            float idle = 0.1 + 0.09 * sin(uTime * 1.3 + iPar.x);
+            float idle = 0.08 + 0.14 * iPar.y + 0.055 * sin(uTime * 1.3 + iPar.x);
             float wave = 2.55 + 0.35 * sin(uTime * 11.0 + iPar.x + aArm);
             return mix(idle, wave, clamp(ex * 1.4, 0.0, 1.0)); }
           vec3 rotArm(vec3 p, float a){ float c = cos(a), s = sin(a); return vec3(c * p.x - s * p.y, s * p.x + c * p.y, p.z); }`)
@@ -802,17 +820,24 @@ export class World {
         .replace('#include <begin_vertex>', `vec3 transformed = vec3(position);
           if (aPart > 1.5 && aPart < 2.5 && position.y > 1.22)
             transformed.y += (position.y-1.22) * (iPar.z-.6);
-          if (abs(aArm) > 0.5) { vec3 piv = vec3(0.235 * aArm, 1.02, 0.0); transformed = piv + rotArm(transformed - piv, crowdArm() * aArm); }
+          if (abs(aArm) > 0.5) { vec3 piv = vec3(0.18 * aArm, .965, .05); transformed = piv + rotArm(transformed - piv, crowdArm() * aArm); }
+          // Slightly different builds, forward leans and head turns.
+          if (position.y > 1.06) {
+            vec2 neck = vec2(0., .066);
+            float a = .35*sin(iPar.x+uTime*.55);
+            transformed.xz = neck + mat2(cos(a),-sin(a),sin(a),cos(a))*(transformed.xz-neck);
+          }
+          transformed.x *= .84 + iPar.z*.26;
+          transformed.z += (.22*iPar.y - .06)*max(0., transformed.y-.54);
           float ex2 = uExcite * iPar.w;
           transformed.y += max(0.0, sin(uTime * 8.5 + iPar.x)) * 0.3 * ex2 + 0.012 * sin(uTime * 1.7 + iPar.x);
-          vCrowd = aPart < 0.5 ? iSkin : aPart < 1.5 ? iShirt : aPart < 2.5 ? vec3(0.03, 0.022, 0.016) * (0.5 + iPar.y * 2.0) : iShirt * 0.3 + vec3(0.02);`);
+          vCrowd = aPart < 0.5 ? iSkin : aPart < 1.5 ? iShirt : aPart < 2.5 ? vec3(0.03, 0.022, 0.016) * (0.5 + iPar.y * 2.0) : aPart < 3.5 ? iShirt * 0.3 + vec3(0.02) : vec3(.013,.019,.026);
+          if (aPart > 1.5 && aPart < 2.5 && iPar.y < .28) vCrowd = iShirt*.76;
+          vCrowd *= .62 + .38 * smoothstep(.47, 1.12, position.y);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vCrowd;')
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse * vCrowd, opacity );');
     };
-    this.crowd.receiveShadow = true;
-    this.crowd.frustumCulled = false;
-    this.scene.add(this.crowd);
   }
 
   // ---------------------------------------------------------------- kellékek
@@ -1045,7 +1070,7 @@ export class World {
   setQuality(q) {
     this.quality = q;
     const high = q === 'high';
-    this.crowd.geometry = this.spectators[q];
+    for (const section of this.sections) section.mesh.geometry = section.variants[q];
     this.setFloodlights(this.timeMode, q);
     this.renderer.shadowMap.enabled = high;
     this.sun.castShadow = high;

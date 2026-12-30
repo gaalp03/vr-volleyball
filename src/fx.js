@@ -2,6 +2,7 @@
 // Minden részecske két instancolt billboard rendszerben fut (additív + normál keverés) → 2 rajzolási hívás.
 import * as THREE from 'three';
 import { Billboards } from './glow.js';
+import { Footprints } from './footprints.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -133,6 +134,7 @@ export class FX {
     o.updateMatrix();
     for (let i = 0; i < this.craterN; i++) this.craters.setMatrixAt(i, o.matrix);
     scene.add(this.craters);
+    this.footprints = new Footprints(scene);
   }
 
   setReduced(reduced) {

@@ -106,6 +106,7 @@ export class Game {
   }
 
   applyCourt() {
+    this.fx?.footprints.clear();
     const c = this.courtDims();
     // VR-ban a szobád közepe maradjon a térfeled közepe, ha a pálya mérete változik
     if (this.court && this.xr && Math.abs(this.court.d - c.d) > 1e-3) this.rig.position.z += (c.d - this.court.d) * 0.5;
@@ -260,6 +261,7 @@ export class Game {
   }
 
   showMain() {
+    this.fx?.footprints.clear();
     if (this.rival) {
       this.stage = null;
       this.applyCourt();
@@ -1514,6 +1516,7 @@ export class Game {
       default: break;
     }
     if (this.ai.root.visible && this.phase !== 'paused') this.ai.update(gdt, this.ball.pos);
+    this.fx?.footprints.update(gdt, this.isPlaying(), this.input, this.ai);
     // biztonsági háló: ha valahogy kiesik a labda
     if (this.ball.pos.y < -2 || this.ball.pos.length() > 80) {
       this.ball.pos.set(0, 1, 0.5);

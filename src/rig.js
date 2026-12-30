@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { skinGeometry } from './skin.js';
 import model from './athlete-data.js';
 import { smoothstep } from './util.js';
 
@@ -9,35 +10,16 @@ const from = new THREE.Vector3(), to = new THREE.Vector3();
 const rotation = new THREE.Quaternion(), matrix = new THREE.Matrix4();
 
 function meshGeometry() {
-  const count = model.vertices.length / 6;
-  const pos = new Float32Array(count * 3);
-  const rgb = new Float32Array(count * 3);
-  const index = new Uint16Array(count * 4);
-  const weights = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    const k = i * 6;
-    const v = model.vertices;
-    const x = Math.abs(v[k]), y = v[k+1], z = v[k+2];
-    pos.set([v[k]*.001, y*.001, z*.001], i*3);
-    const mix = v[k+5] / 255;
-    index.set([v[k+3], v[k+4]], i*4);
-    weights.set([1-mix, mix], i*4);
+  return skinGeometry(model, .001, (x, y, z) => {
+    x = Math.abs(x);
     const hairline = 864 - 108 * smoothstep(82, 6, z);
     const hair = smoothstep(hairline-7, hairline+4, y) * smoothstep(119, 68, z) * (x < 74 ? 1 : .15);
     const lips = smoothstep(31, 16, x) * smoothstep(11, 3, Math.abs(y-747)) * smoothstep(133,150,z);
     const stubble = smoothstep(782,735,y)*smoothstep(702,722,y)*smoothstep(65,118,z);
     const jaw = 1 - .23 * smoothstep(737,710,y) * smoothstep(620,690,y);
     const light = (1-.92*hair) * jaw * (1-.4*stubble);
-    rgb.set([light, light*(1-.5*lips), light*(1-.18*lips)], i*3);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-  geo.setAttribute('skinIndex', new THREE.BufferAttribute(index, 4));
-  geo.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
-  geo.setIndex(model.indices);
-  geo.computeVertexNormals();
-  return geo;
+    return [light, light*(1-.5*lips), light*(1-.18*lips)];
+  });
 }
 
 // The existing two-bone solver supplies joint locations. Bind each bone

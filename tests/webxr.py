@@ -11,7 +11,8 @@ def run(runtime):
         browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
         page = browser.new_page(viewport={"width": 640, "height": 360})
         page.on("pageerror", lambda e: (errors.append(str(e)), print(e.stack[:600])))
-        page.on('console', lambda m: print(m.text[:300]) if m.type == 'error' else None)
+        page.set_default_timeout(90000)
+        page.on('console', lambda m: errors.append(m.text[:600]) if m.type == 'error' else None)
         page.add_init_script(script=Path(runtime).read_text() + """
           window.device = new IWER.XRDevice(IWER.metaQuest3);
           device.installRuntime({forceInstall:true});
@@ -21,10 +22,16 @@ def run(runtime):
         page.evaluate("""() => {
           window.g=window.__game;
           const render = g.renderer.render.bind(g.renderer);
-          let rendered = false;
-          // Draw one stereo frame. Keep the WebXR animation loop processing inputs.
+          // Exercise the skinned mesh shader once per input mode. Keep
+          // processing input every frame even on a software renderer.
+          g.drawn = new Set();
           g.renderer.render = (...args) => {
-            if (!rendered) { render(...args); rendered = true; }
+            if (!g.xr || !g.input.hands.every(h=>h.active)) return;
+            const mode = g.input.hands[0].isHand ? 'hands' : 'controllers';
+            if (!g.drawn.has(mode)) {
+              render(...args);
+              g.drawn.add(mode);
+            }
           };
         }""")
         page.click("#vr-btn")
@@ -32,6 +39,7 @@ def run(runtime):
         page.wait_for_function("g.pendingRecenter<=0")
         print('Tracked controllers', page.evaluate("g.input.hands.map(h=>[h.handedness,h.laser.visible])"))
         assert page.evaluate('g.input.hands.every(h=>h.laser.visible)')
+        page.wait_for_function("g.drawn.has('controllers')")
         # Point at the actual menu surface and use the emulated trigger.
         for label, destination in [('Practice', 'practice'), ('Serve Challenge', 'serve')]:
             page.evaluate("""label => {
@@ -72,6 +80,10 @@ def run(runtime):
         print('Grip impact registered')
         page.evaluate("device.primaryInputMode='hand'")
         page.wait_for_function('g.input.hands.every(h=>h.isHand && h.active)')
+        page.wait_for_function("g.drawn.has('hands')")
+        assert page.evaluate('''g.input.hands.every(h=>h.handRig.tracked && h.glove.visible &&
+          h.handRig.bones.length===16 && h.handRig.bones.every(b=>b.matrix.elements.every(Number.isFinite)) &&
+          Math.sign(h.glove.matrix.determinant())===(h.handedness==='right'?-1:1))''')
         page.evaluate("Object.values(device.hands).forEach(h=>h.updatePinchValue(1))")
         page.wait_for_function("g.phase==='paused'")
         print('Hand switch and two-hand pause')
@@ -81,6 +93,8 @@ def run(runtime):
         page.click('#vr-btn')
         page.wait_for_function("g.xr && g.menu.visible && g.input.hands.every(h=>h.active)")
         page.wait_for_function("g.pendingRecenter<=0")
+        assert page.evaluate('''g.input.hands.every(h=>!h.handRig.tracked && h.glove.visible &&
+            Math.abs(h.palm.distanceTo(h.wrist)-.073)<.001)''')
         # A fully tilted stick reaches the net but cannot carry the
         # player through it. Stationary hands should not gain velocity.
         page.evaluate("""() => {

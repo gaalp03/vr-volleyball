@@ -50,6 +50,13 @@ export class Opponent {
     this.shadow.rotation.x = -Math.PI / 2;
     this.shadow.position.y = 0.007;
     scene.add(this.shadow);
+    this.contacts = this.athlete.ankles.map(() => {
+      const spot = this.shadow.clone();
+      spot.material = this.shadow.material.clone();
+      spot.scale.set(.26, .47, 1);
+      this.root.add(spot);
+      return spot;
+    });
 
     this.pos = new THREE.Vector2(0, -2);
     this.vel = new THREE.Vector2();
@@ -404,5 +411,11 @@ export class Opponent {
     _lv.set(this.vel.x * cf - this.vel.y * sf, this.vel.x * sf + this.vel.y * cf);
     const look = ballPos ? this.root.worldToLocal(_v.copy(ballPos)) : null;
     A.update(dt, { move: _lv, jump: this.jump, crouch, lean, hands, look, armsBusy: P0.busy, handRate: key === 'spikeHit' ? 30 : 16, armPole: P0.pole });
+    for (let i = 0; i < 2; i++) {
+      const foot = A.ankles[i], spot = this.contacts[i];
+      spot.position.set(foot.x, .006 - this.root.position.y, foot.z + .064);
+      spot.material.opacity = smooth(.25, .075, foot.y + this.root.position.y);
+      spot.visible = spot.material.opacity > .01;
+    }
   }
 }

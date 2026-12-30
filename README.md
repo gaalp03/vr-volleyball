@@ -82,3 +82,5 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.
 - `src/config.js`, `ui.js`, `timing.js`, `hud.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
+- `src/rig.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. High quality adds cross-lighting at night and dynamic shadows.
+- The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry, sky captures and sand textures.

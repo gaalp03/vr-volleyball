@@ -119,7 +119,9 @@ export class Game {
     // Clear the top tape from the starting position even on a full court.
     const eye = 1.58;
     const skyline = eye + (c.netH + 0.04 - eye) * (c.d * 1.5 + 0.9) / (c.d * 0.5);
-    this.scoreboard.place(0, skyline + 0.59 * sc, -c.d - 0.9, sc);
+    const distance = c.d * 1.5 + 0.9;
+    this.scoreboard.place(-distance * 0.5, skyline + 0.56 * sc, -c.d - 0.9, sc * 0.79);
+    this.scoreboard.mesh.rotation.y = Math.atan(0.5);
     this.toast.mesh.position.set(0, 1.65 + 0.22 * (c.d * 0.5 + 0.45), -0.45);
     this.toast.size = clamp((c.d * 0.5 + 0.45) * 0.44, 0.6, 1.5);
     // labdagép

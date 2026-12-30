@@ -31,6 +31,11 @@ def pack():
                     raise FileNotFoundError(target)
                 return match[1] + PREFIX + target
             code = path.read_text(encoding='utf-8')
+            if name == 'src/coast.js':
+                for asset in sorted((ROOT / 'assets/coast').iterdir()):
+                    key = './assets/coast/' + asset.name
+                    mime = {'.webp': 'image/webp', '.jpg': 'image/jpeg'}[asset.suffix]
+                    code = code.replace(key, data(mime, asset.read_bytes()))
             code = code.replace('three/addons/', PREFIX + 'vendor/three/addons/')
             code = RELATIVE.sub(resolve, code)
             key = 'three' if name == 'vendor/three/three.module.js' else PREFIX + name
@@ -39,7 +44,7 @@ def pack():
     end = page.index('</script>', start)
     page = page[:start] + json.dumps({'imports': modules}) + page[end:]
     page = page.replace("import('./src/main.js')", "import('cup/src/main.js')")
-    for license_path in ['assets/OFL.txt', 'vendor/three/LICENSE']:
+    for license_path in ['assets/OFL.txt', 'vendor/three/LICENSE', 'assets/CREDITS.md']:
         notice = (ROOT / license_path).read_text(encoding='utf-8')
         page = page.replace('</body>', '<script type="text/plain">\n' + notice + '\n</script>\n</body>')
     return page

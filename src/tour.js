@@ -1,27 +1,27 @@
 // Fixed tour rules leave the player's Quick Match preferences untouched.
 export const TOUR = [
   {
-    name: 'Rio', event: 'Open', points: 5, difficulty: 'easy',
+    name: 'Rio', skin: 0xb27351, event: 'Open', points: 5, difficulty: 'easy',
     tactic: 'Returns high lobs. Aim for the corners.',
     style: 'lob', jersey: '#008a84', accent: '#65ffd3', shorts: 0x11264c, number: '3',
   },
   {
-    name: 'Skye', event: 'Qualifier', points: 7, difficulty: 'normal',
+    name: 'Skye', skin: 0xd69571, event: 'Qualifier', points: 7, difficulty: 'normal',
     tactic: 'Plays short drops. Guard the front court.',
     style: 'short', jersey: '#1160c8', accent: '#96f2ff', shorts: 0x142354, number: '12',
   },
   {
-    name: 'Kai', event: 'Quarterfinal', points: 9, difficulty: 'normal',
+    name: 'Kai', skin: 0xbd8159, event: 'Quarterfinal', points: 9, difficulty: 'normal',
     tactic: 'Targets open lanes. Recover to the center.',
     style: 'wide', jersey: '#cc4d0b', accent: '#ffcb2f', shorts: 0x461e30, number: '21',
   },
   {
-    name: 'Blaze', event: 'Semifinal', points: 11, difficulty: 'hard',
+    name: 'Blaze', skin: 0x814729, event: 'Semifinal', points: 11, difficulty: 'hard',
     tactic: 'Sets up spikes. Watch the third touch.',
     style: 'power', jersey: '#a11041', accent: '#ff89b4', shorts: 0x2a1541, number: '8',
   },
   {
-    name: 'Nova', event: 'Final', points: 15, difficulty: 'hard',
+    name: 'Nova', skin: 0x995938, event: 'Final', points: 15, difficulty: 'hard',
     tactic: 'Mixes drops and deep shots. Stay ready.',
     style: 'mix', jersey: '#36176e', accent: '#ffdf6a', shorts: 0x121230, number: '1',
   },

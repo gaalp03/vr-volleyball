@@ -37,6 +37,16 @@ A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center
 
 **Beach Tour** awards a star for a win, one for winning with an ace and one for winning by three or more points. Accumulate all 15 stars across repeat victories. Select **Ball Locker** to equip a reward. Unfinished Tour matches save after each point. Return to the same rival and select **Continue** to resume. Settings, records and progress use local browser storage on the same origin. Clearing site data clears progress. Storage-restricted browsers may only keep progress for the current session.
 
+The [comparison gallery](photos/compare.html) shows the previous and current models, stands and sand from matching camera positions. Each rival has a fitted uniform, distinct facial proportions, hair, stance and movement cadence. Tour scenery changes with the round. The court dimensions, net preset and time of day remain under your control.
+
+| Round | Opponent | Setting |
+| --- | --- | --- |
+| Open | Rio | Pacific Beach |
+| Qualifier | Skye | Coral Pier |
+| Quarterfinal | Kai | Basalt Cove |
+| Semifinal | Blaze | Coral Pier |
+| Final | Nova | Basalt Cove |
+
 **Pressure Play** uses each rival’s normal tactics. You serve against Rio and receive against Kai and Blaze. The scenarios keep Tour progress, ordinary match wins, difficulty and set preferences separate.
 
 ### Reading the serve
@@ -93,7 +103,7 @@ In a **match**, raise both hands near the net to block an incoming attack. The b
 
 With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green for a pass, gold for a set and cyan for a block. Shoulder and elbow positions are estimated from the headset and tracked wrists. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing. Shallow impacts drag sand in the direction of travel. Reduced effects keeps the mark and skips flying sand.
 
-**Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects also disables net vibration and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail.
+**Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact, a faint trail on fast shots and a small spray of sand when the opponent plants a foot. **Arcade** adds longer, brighter trails, impact flashes and point celebrations. Reduced effects also disables net vibration and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics add more crowd detail, directional shadows during daylight and two crossing floodlights at night. Contact shadows stay visible after dark.
 
 ## Verification
 
@@ -104,6 +114,7 @@ node tests/physics.mjs
 node tests/daily.mjs
 node tests/serves.mjs
 node tests/blocks.mjs
+node tests/athletes.mjs
 python3 tests/smoke.py
 python3 tools/standalone.py Beach-Cup.html
 python3 tests/offline.py Beach-Cup.html
@@ -111,8 +122,8 @@ npm install --prefix /tmp/beach-xr --ignore-scripts --no-audit --no-fund iwer@2.
 python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
-- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history. Block tests cover 168 attacks at seven net heights and three hand depths, paired contacts, net motion and arm geometry.
-- The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
+- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history. Block tests cover 168 attacks at seven net heights and three hand depths, paired contacts, net motion and arm geometry. Athlete tests compare the five face meshes and check 5,640 animation frames for crossed feet, sunken ankles and invalid bone transforms.
+- The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, rival changes, venue selection, ball compression, trails, reduced effects and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
 - The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float, blocking with both controllers, hand tracking, two-pinch pause in Block Lab, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day` or `?q=high&time=night`.
 
@@ -136,6 +147,6 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/config.js`, `ui.js`, `timing.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - `src/glass.js` draws the panel and control lenses together using the court’s existing sky cubemap. The shader approximates refraction with that map. The scene behind the panel shows through alpha blending. Hover changes per-button attributes without uploading the text canvas again.
 - [Inter](assets/Inter-OFL.txt) is the local menu typeface. Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
-- `src/rig.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. High quality adds cross-lighting at night and dynamic shadows.
+- `src/rig.js`, `src/identity.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. `src/venue.js` builds the referee chair, team areas, lighthouse, pier and rock formations.
 - `src/hand.js` animates the XR hands. `src/footprints.js` places up to 40 fading footprints in one draw call.
-- The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry, sky captures and sand textures, plus the original cover and audio assets.
+- The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry and sky captures, plus the original sand maps, cover and audio assets.

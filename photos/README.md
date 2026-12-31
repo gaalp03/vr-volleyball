@@ -2,6 +2,76 @@
 
 These single-camera renders show the game and staged detail views in a test environment. Scores and landing charts use sample data. Headset performance and image quality still need device testing.
 
+[Before and after](compare.html)
+
+## Five rivals
+
+![Rio, Skye, Kai, Blaze and Nova in a neutral lighting test](new-faces.jpg)
+
+## Coral Pier
+
+![A full court with Skye, a lighthouse and a timber pier](pier.jpg)
+
+## In the front row
+
+![Spectators on the east stand below the palms](new-stands.jpg)
+
+## Basalt Cove
+
+![Kai in a receiving stance beside the sea arch](cove.jpg)
+
+## Pacific Beach
+
+![The full-court scoreboard against Rio](board.jpg)
+
+## At the sideline
+
+![The referee stand, team bench and hydration station](seats.jpg)
+
+## Daylight
+
+![A view down the room-scale court before serving](new-court.jpg)
+
+## Under the lights
+
+![The same room-scale court under floodlights](new-night.jpg)
+
+## Team kits
+
+![The five full-body models posed together for comparison](new-figures.jpg)
+
+## Rio
+
+![The opening rival on Pacific Beach](rio.jpg)
+
+## Skye
+
+![The qualifier at Coral Pier](skye.jpg)
+
+## Kai
+
+![The quarterfinal at Basalt Cove](kai.jpg)
+
+## Blaze
+
+![The semifinal at Coral Pier](blaze.jpg)
+
+## Nova
+
+![The final at Basalt Cove](nova.jpg)
+
+## First bounce
+
+![Staged side view of a sand impact](spray.jpg)
+
+## Fast return
+
+![Staged Sport trail on a fast ball crossing the tape](trail.jpg)
+
+## Training and menus
+
+These earlier captures show the previous uniforms, sand and lighting.
+
 ## At the net
 
 ![Blaze attacks between two raised controller hands at sunset](block-jump.jpg)

@@ -84,6 +84,8 @@ def run(runtime):
         page.wait_for_function('g.input.hands.every(h=>h.isHand && h.active)')
         page.wait_for_function("g.drawn.has('hands')")
         assert page.evaluate('''g.input.hands.every(h=>h.handRig.tracked && h.glove.visible &&
+          h.sleeve.visible && h.sleeve.geometry.attributes.position.array.every(Number.isFinite) &&
+          h.palm.distanceTo(h.wrist)>.025 && h.palm.distanceTo(h.wrist)<.11 &&
           h.handRig.bones.length===16 && h.handRig.bones.every(b=>b.matrix.elements.every(Number.isFinite)) &&
           Math.sign(h.glove.matrix.determinant())===(h.handedness==='right'?-1:1))''')
         # Starting a two-hand pause must leave the serve untouched.
@@ -152,6 +154,35 @@ def run(runtime):
         page.wait_for_function('g.receive.history.length>0',timeout=15000)
         assert page.evaluate('g.receive.contacts===1 && g.receive.score>0')
         print('Serve Lab float received via tracked controller')
+        # Both controller grips cover the middle lane. Actual swept contacts
+        # and sand landing determine the grade.
+        page.evaluate('g.showMain();g.startBlock(true)')
+        page.wait_for_function('g.blockGuide.visible && Math.abs(g.input.head.z-.83)<.001')
+        page.evaluate('''() => {
+          for (const hand of g.input.hands) {
+            const ctrl = device.controllers[hand.handedness];
+            const target = hand.palm.clone().set(hand.handedness==='left'?-.09:.09,g.block.top+.22,.40);
+            const delta=g.rig.worldToLocal(target).sub(g.rig.worldToLocal(hand.palm.clone()));
+            ctrl.position.x+=delta.x; ctrl.position.y+=delta.y; ctrl.position.z+=delta.z;
+          }
+          device.controllers.left.updateAxes('thumbstick',0,-1);
+        }''')
+        page.wait_for_function('g.input.blocking', timeout=5000)
+        assert page.evaluate("""g.input.hands.every(h=>h.sleeve.visible &&
+          h.sleeve.cuff.position.distanceTo(h.wrist)<.04 &&
+          h.sleeve.geometry.attributes.position.array.every(Number.isFinite))""")
+        page.wait_for_function('g.block.history.length===1', timeout=15000)
+        assert page.evaluate('g.block.score===50 && Math.abs(g.input.head.z-.83)<.001')
+        page.evaluate("device.controllers.left.updateAxes('thumbstick',0,0)")
+        print('Two-controller block, first impact and stationary training spot')
+        page.evaluate("device.primaryInputMode='hand'")
+        page.wait_for_function('g.input.hands.every(h=>h.isHand && h.active)')
+        page.evaluate('g.startBlock(true)')
+        page.evaluate("Object.values(device.hands).forEach(h=>h.updatePinchValue(1))")
+        page.wait_for_function("g.phase==='paused' && g.input.pauseLatched",timeout=6000)
+        assert page.evaluate("g.mode==='block' && g.pausedPhase==='serve'")
+        page.evaluate("Object.values(device.hands).forEach(h=>h.updatePinchValue(0))")
+        print('Two-pinch pause during stationary block training')
         page.evaluate('g.xrSession.end()')
         page.wait_for_function('!g.xr')
         assert not errors, errors

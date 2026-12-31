@@ -1,12 +1,12 @@
 // Játékos bemenet: VR kontrollerek / kézkövetés, ütközők (tenyér + alkar), sebesség, haptika, középre állítás
 import * as THREE from 'three';
 import { locomotionOn } from './config.js';
-import { HandRig, sleeveMesh } from './hand.js';
-
-const FOREARM_LEN = 0.27;
+import { ArmSleeve, solveArm } from './arms.js';
+import { HandRig } from './hand.js';
 
 const COL_NORMAL = new THREE.Color(0.25, 0.85, 1.6);
 const COL_PLATFORM = new THREE.Color(0.3, 1.6, 0.55);
+const COL_BLOCK = new THREE.Color(.10, 1.65, 1.85);
 const COL_SET = new THREE.Color(1.6, 1.25, 0.3);
 const UP = new THREE.Vector3(0, 1, 0);
 const _v = new THREE.Vector3();
@@ -26,6 +26,8 @@ class HandState {
     this.elbow = new THREE.Vector3();
     this.elbowPrev = new THREE.Vector3();
     this.wrist = new THREE.Vector3();
+    this.shoulder = new THREE.Vector3();
+    this.armAxis = new THREE.Vector3();
     this.vel = new THREE.Vector3();     // tenyér sebesség (valós m/s, világ)
     this.elbowVel = new THREE.Vector3();
     this.samples = Array.from({ length: 2 }, () => ({
@@ -83,7 +85,7 @@ export class PlayerInput {
     h.flash = 0;
     h.handRig = new HandRig(this.scene, h.gloveMat);
     h.glove = h.handRig.root;
-    h.sleeve = sleeveMesh(h.sleeveMat);
+    h.sleeve = new ArmSleeve(h.sleeveMat);
     h.sleeve.visible = false;
     this.scene.add(h.sleeve);
 
@@ -165,10 +167,10 @@ export class PlayerInput {
   }
 
   /** Minden frame elején: kézpozíciók, sebességek, testtartás. */
-  update(dt, settings, playing = false) {
+  update(dt, settings, playing = false, stationary = false) {
     this.time += dt;
     this.updateHead();
-    if (playing && this.court && locomotionOn(settings)) this.moveStick(dt, settings);
+    if (playing && !stationary && this.court && locomotionOn(settings)) this.moveStick(dt, settings);
     for (const h of this.hands) {
       h.palmPrev.copy(h.palm);
       h.elbowPrev.copy(h.elbow);
@@ -179,9 +181,13 @@ export class PlayerInput {
       if (h.isHand && h.handObj.joints && h.handObj.joints['wrist'] && h.handObj.joints['wrist'].visible) {
         const J = h.handObj.joints;
         J['wrist'].getWorldPosition(h.wrist);
-        const mid = J['middle-finger-metacarpal'] || J['wrist'];
-        mid.getWorldPosition(h.palm);
         ok = h.handRig.track(J, h.wrist, h.handedness === 'right');
+        if (ok) {
+          // The metacarpal base is near the wrist. Place the palm collider
+          // between wrist and knuckles to match the open controller hand.
+          J['middle-finger-phalanx-proximal'].getWorldPosition(h.palm);
+          h.palm.lerp(h.wrist,.32);
+        }
       } else if (!h.isHand && h.grip.visible !== false) {
         h.grip.getWorldPosition(h.palm);
         h.handRig.grip(h.grip, h.wrist, h.handedness === 'right');
@@ -192,18 +198,11 @@ export class PlayerInput {
       h.active = true;
 
       // alkar / könyök becslés a váll felől
-      let side = h.handedness === 'left' ? -1 : h.handedness === 'right' ? 1 : Math.sign(_v.subVectors(h.palm, this.head).dot(this.right)) || 1;
-      const sh = this.shoulder(side, _v2);
-      const start = h.isHand ? h.wrist : h.palm;
-      _v.subVectors(sh, start);
-      const dist = _v.length();
-      _v.normalize();
-      h.elbow.copy(start).addScaledVector(_v, FOREARM_LEN);
-      if (dist < 0.52) {
-        h.elbow.y -= (0.52 - dist) * 0.9;
-        _v.subVectors(h.elbow, start).setLength(FOREARM_LEN);
-        h.elbow.copy(start).add(_v);
-      }
+      const side = h.handedness === 'left' ? -1 : h.handedness === 'right' ? 1 :
+        Math.sign(_v.subVectors(h.palm,this.head).dot(this.right)) || 1;
+      this.shoulder(side,h.shoulder);
+      solveArm(h.wrist,h.shoulder,side,this.right,this.fwd,h.elbow,h.armAxis);
+      h.sleeve.fit(h.wrist,h.elbow,h.shoulder,h.armAxis);
 
       // Compare to two frames ago without allocating vectors every frame.
       if (h.fresh) {
@@ -231,13 +230,6 @@ export class PlayerInput {
         h.vel.lerp(_v, 0.6);
       }
 
-      // alkar megjelenítés
-      _v.subVectors(h.elbow, h.wrist);
-      const len = _v.length();
-      h.sleeve.position.copy(h.wrist).addScaledVector(_v, 0.5);
-      h.sleeve.quaternion.setFromUnitVectors(UP, _v.normalize());
-      h.sleeve.scale.set(1, len, 1);
-      h.sleeve.visible = true;
     }
 
     // testtartás felismerés: alkar-alátét (alás) és kosárérintés (feladás)
@@ -262,7 +254,7 @@ export class PlayerInput {
     }
 
     // Color feedback lives on the wristband so the skin stays naturally lit.
-    const want = this.platform.active ? COL_PLATFORM : this.setPose ? COL_SET : COL_NORMAL;
+    const want = this.blocking ? COL_BLOCK : this.platform.active ? COL_PLATFORM : this.setPose ? COL_SET : COL_NORMAL;
     const kc = 1 - Math.exp(-dt * 10);
     for (const h of this.hands) {
       h.flash = Math.max(0, h.flash - dt * 4);

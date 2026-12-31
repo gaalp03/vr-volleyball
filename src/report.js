@@ -11,6 +11,7 @@ export class MatchReport {
     this.longest = 0;
     this.passes = 0;
     this.sets = 0;
+    this.blocks = 0;
     this.strikes = 0;
     this.lanes = [0,0,0];
   }
@@ -21,6 +22,7 @@ export class MatchReport {
     this.peak = Math.max(this.peak,speed);
     if (kind==='platform' || kind==='arm') this.passes++;
     else if (kind==='set') this.sets++;
+    else if (kind==='block') this.blocks++;
     else this.strikes++;
   }
 

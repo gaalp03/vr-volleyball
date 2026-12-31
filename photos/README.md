@@ -2,6 +2,38 @@
 
 These single-camera renders show the game and staged detail views in a test environment. Scores and landing charts use sample data. Headset performance and image quality still need device testing.
 
+## At the net
+
+![Blaze attacks between two raised controller hands at sunset](block-jump.jpg)
+
+## Two-hand block
+
+![Ball contact with both hands on the near side of the net](block-contact.jpg)
+
+## Night defense
+
+![Hands in position to block an attack under the floodlights](night-block.jpg)
+
+## Net at sunset
+
+![Staged side view of the ball hitting the mesh at sunset](net-detail.jpg)
+
+## Block Lab
+
+![Eight attacks with a scoring guide and two pace options](block-lab.jpg)
+
+## Guided training
+
+![Two cyan hand targets at the top of the net during a set](block-guide.jpg)
+
+## Block Lab results
+
+![Sample guided session with six successful blocks and two misses](block-score.jpg)
+
+## Practice menu
+
+![VR practice drills, warm-up and endgames](practice.jpg)
+
 ## Jump serve
 
 ![Staged close-up of the opponent striking a serve at sunset](jump-serve.jpg)

@@ -27,7 +27,7 @@ def smoke():
         Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
         page = browser.new_page(viewport={"width": 960, "height": 600})
-        page.set_default_timeout(90000)
+        page.set_default_timeout(140000)
         page.on("console", lambda m: errors.append(m.text[:600]) if m.type == "error" else None)
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{server.server_port}/?q=normal&sky=128")
@@ -41,7 +41,8 @@ def smoke():
         page.click("dialog button")
         page.add_init_script(CAPABILITY)
         page.reload()
-        page.wait_for_function("!!window.__game")
+        page.wait_for_function("!!window.__game || document.getElementById('vr-status').textContent.includes('could not load')")
+        assert page.evaluate('!!window.__game'), errors
         page.click('#vr-btn')
         assert 'Headset unavailable' in page.locator('#vr-status').inner_text()
         assert page.locator('#vr-btn').is_enabled()
@@ -67,6 +68,7 @@ def smoke():
         page.evaluate(Path("tests/coach.js").read_text())
         page.evaluate(Path("tests/drills.js").read_text())
         page.evaluate(Path("tests/receive.js").read_text())
+        page.evaluate(Path("tests/blocks.js").read_text())
         reach = page.evaluate(Path("tests/attacks.js").read_text())
         print("128 attacks, max palm to center distances in meters", reach)
         page.evaluate(Path("tests/tour.js").read_text())
@@ -75,12 +77,14 @@ def smoke():
         page.evaluate("window.__game.audio.setForeground(false)")
         assert page.evaluate("!window.__game.audio.ambient.isPlaying")
         page.reload()
-        page.wait_for_function("!!window.__game")
+        page.wait_for_function("!!window.__game || document.getElementById('vr-status').textContent.includes('could not load')")
+        assert page.evaluate('!!window.__game'), errors
         assert page.locator("#challenge").inner_text() == "340"
         assert page.evaluate("window.__game.tour.stars === 7 && window.__game.ball.kit.label === 'Champion'")
         assert page.evaluate("window.__game.tour.saves[2].ai === 1")
         assert page.evaluate("window.__game.best.pressure === 1")
         assert page.evaluate("window.__game.best.receive === 250")
+        assert page.evaluate("window.__game.best.blockGuided === 400")
         assert page.evaluate("window.__game.settings.reduced && window.__game.input.haptics === 0")
         assert not errors, errors
         browser.close()

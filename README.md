@@ -29,6 +29,7 @@ The glass menu picks up the court’s sky color as you move. Point at a button t
 | Daily Targets | Take 10 serves at a repeatable sequence on Normal. A new course starts at midnight UTC. Finish on consecutive days to build a streak. |
 | Serve Party | Two to four players take turns on one device. Each player gets the same five targets. Bullseyes break a points tie. Equal bullseye counts share the win. |
 | Serve Lab | Receive 10 jump serves in Practice. Choose Float, Slice, Topspin or Mixed serves. |
+| Block Lab | Defend eight attacks in a stationary drill. Start with hand guides and work up to match pace. |
 | Pressure Play | Open Practice to play a one-set finish to 11. Close out a 10–9 lead against Rio, break a 10–10 tie against Kai or come back from 8–10 against Blaze. Win by two. Each scenario awards its own persistent star. |
 | Practice | Try the warm-up, take 10 serves in Serve Challenge, return 20 feeds in Target Training or count consecutive touches in Keep It Up. |
 
@@ -55,9 +56,20 @@ The results show each attempt, your longest run of controlled passes and a sugge
 
 **Repeat last serve** gives you five tries at the most recent playable opponent serve. The game reuses the release position, velocity, spin and match speed. This option is available in Serve Lab while the page is open and the court dimensions and net height match. You can also launch it from the final Match Report. Repeats do not change your record or Tour progress.
 
+### Defending the net
+
+**Practice → Block Lab** sets the practice net near your current eye height, from 1.05 to 2.10 m, and places you facing Blaze. Choose a safe spot, face forward and start with both hands in view. Keep your feet planted. You can play seated. The drill disables stick movement and pauses if it loses either hand for more than 0.6 seconds. Leaving the drill restores your court settings.
+
+- **Guided** repeats eight attacks at a slower pace. Match your hands to the cyan outlines. They fade just before the strike.
+- **Match pace** shuffles the eight attacks and removes the outlines. Watch the set and Blaze’s hitting shoulder. Raise both hands above the tape as he jumps.
+
+Hold the hands about a ball width apart. A gap between them lets the ball through. Angle the pair to aim the rebound. A touch scores 10, sending the ball over the net scores 30 and landing it in the opposing court scores 50. Only the highest score on each attack counts. Each pace keeps a separate local best out of 400. Neither affects Tour saves or wins.
+
+In a **match**, raise both hands near the net to block an incoming attack. The ball must reach your side. The block counts as your first touch under beach rules. A deflection back onto your side leaves two more touches. Blocks use the physical rebound without shot correction. Serve receives and overhead sets further from the net keep their usual controls.
+
 ### Reviewing a match
 
-**Match Report** appears in Pause or on the result screen after a point. It shows the last 16 point winners, your record on serve and receive, average ball speed off your touches, shot distribution at the net and a coaching tip. A dark center marks points you served. Report totals cover the current match session. Loading a saved Tour match starts a fresh report.
+**Match Report** appears in Pause or on the result screen after a point. It shows the last 16 point winners, your record on serve and receive, average ball speed off your touches, shot distribution at the net, contact types including blocks and a coaching tip. A dark center marks points you served. Report totals cover the current match session. Loading a saved Tour match starts a fresh report.
 
 **Shot Chart** appears in Pause and match results after a ball lands. It shows the last 60 landings in the current match session. Filter by the player who last touched the ball. Blue marks your touch and coral marks the opponent’s. A hollow circle denotes an out ball. A white ring highlights the latest visible landing. Long misses appear at the outer edge. The chart clears when you restart or load a match.
 
@@ -74,13 +86,14 @@ The results show each attempt, your longest run of controlled passes and a sugge
 | Strike | Swing one hand | Swing one hand |
 | Pass | Join hands at waist height | Join hands at waist height |
 | Set | Raise both hands above your head | Raise both hands above your head |
+| Block | Raise both hands above the tape near the net | Raise both hands above the tape near the net |
 | Pause | Press A or X | Hold both pinches |
 | Recenter | Press a thumbstick or select Recenter | Select Recenter in the menu |
 | Menu | Aim and pull the trigger | Point and pinch or touch the panel |
 
-With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green in a passing stance and gold in a setting stance. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing. Shallow impacts drag sand in the direction of travel. Reduced effects keeps the mark and skips flying sand.
+With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green for a pass, gold for a set and cyan for a block. Shoulder and elbow positions are estimated from the headset and tracked wrists. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing. Shallow impacts drag sand in the direction of travel. Reduced effects keeps the mark and skips flying sand.
 
-**Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects disables these effects and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail.
+**Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact and saves confetti for major celebrations. **Arcade** adds trails, impact flashes and point celebrations. Reduced effects also disables net vibration and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics enable shadows and extra crowd detail.
 
 ## Verification
 
@@ -90,6 +103,7 @@ Run the following checks from the repository root with Node 24+, Python 3, Playw
 node tests/physics.mjs
 node tests/daily.mjs
 node tests/serves.mjs
+node tests/blocks.mjs
 python3 tests/smoke.py
 python3 tools/standalone.py Beach-Cup.html
 python3 tests/offline.py Beach-Cup.html
@@ -97,9 +111,9 @@ npm install --prefix /tmp/beach-xr --ignore-scripts --no-audit --no-fund iwer@2.
 python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
-- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history.
+- The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history. Block tests cover 168 attacks at seven net heights and three hand depths, paired contacts, net motion and arm geometry.
 - The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, ball compression and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
-- The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float in Serve Lab, hand tracking, pause, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
+- The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float, blocking with both controllers, hand tracking, two-pinch pause in Block Lab, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day` or `?q=high&time=night`.
 
 ### Quest validation
@@ -115,6 +129,7 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/main.js` manages rendering, the launcher and XR sessions.
 - `src/game.js`, `physics.js`, `player.js`, `opponent.js` and `athlete.js` handle rules, motion, input and opponents.
 - `src/serves.js` handles spin profiles, defensive coverage and Serve Lab. `src/report.js` tracks session statistics.
+- `src/blocks.js` models raised hands and runs Block Lab. `src/arms.js` fits the player’s sleeves to tracked wrists. `src/net.js` animates the mesh and tape around the impact point.
 - `src/endgames.js` defines the three pressure scenarios, match-point logic and landing chart.
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.

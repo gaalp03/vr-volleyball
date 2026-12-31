@@ -40,9 +40,18 @@ def run(path):
             for (let frame=0;frame<900 && !g.receive.history.length;frame++) g.update(1/72);
             return g.phase==='point' && g.serveType==='slice' && g.receive.history[0]===0;
         }""")
+        assert page.evaluate("""() => {
+            const g=window.__game;
+            g.showMain();
+            g.startBlock(true);
+            g.update(1/72);
+            const guide = g.blockGuide.visible;
+            for (let frame=0;frame<900 && !g.block.history.length;frame++) g.update(1/72);
+            return guide && !g.blockGuide.visible && g.block.history[0]===0;
+        }""")
         assert not errors, errors
         browser.close()
-        print('Single-file assets, audio, toss, pause and Serve Lab passed')
+        print('Single-file assets, audio, toss, pause, Serve Lab and Block Lab passed')
 
 
 if __name__ == '__main__':

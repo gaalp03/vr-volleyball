@@ -1,6 +1,7 @@
 // VR-ban is használható 3D felület: neon üveg menü, LED kivetítős eredményjelző, felugró üzenetek
 import * as THREE from 'three';
 import { BALL_R, LINE_WIDTH } from './config.js';
+import { BLOCK_COUNT } from './blocks.js';
 import { Glass } from './glass.js';
 
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
@@ -405,18 +406,23 @@ function drawReport(g, report, offset) {
     box(g,left,747,246,14,'#deefff29',7);
     if (amount) box(g,left,747,amount*scale,14,mint,7);
   }
-  const mix = `Forearm ${report.passes}   •   Sets ${report.sets}   •   One hand ${report.strikes}`;
+  const mix = `Forearm ${report.passes}   •   Sets ${report.sets}   •   One hand ${report.strikes}   •   Blocks ${report.blocks}`;
   type(g,mix,512,803,textFace(31),white,820,'center');
   g.restore();
 }
 
-function drawServeGuide(g, best, offset) {
+function drawDrillGuide(g, page, offset) {
+  const block = page.id==='block';
   g.save();
   g.translate(0,offset);
   box(g,64,302,896,357,'#06162b94',36,'#c7e9ff41');
-  type(g,'First touch',101,355,textFace(40,650),white,360);
-  type(g,`Best   ${best} / 500`,922,355,textFace(36),ice,381,'right');
-  const scores = [
+  type(g,block ? 'Eight attacks' : 'First touch',101,355,textFace(40,650),white,360);
+  type(g,`Best   ${page.drillBest} / ${block ? BLOCK_COUNT*50 : 500}`,922,355,textFace(36),ice,381,'right');
+  const scores = block ? [
+    [50,mint,'Stuff','Land the block in their court'],
+    [30,ice,'Over','Send the ball back over the net'],
+    [10,'#ffde90','Touch','Meet the ball above the tape'],
+  ] : [
     [50,mint,'Control','Keep the next touch within reach'],
     [30,ice,'Lift','Send the ball above your head'],
     [10,'#ffde90','Touch','Make contact with the serve'],
@@ -582,7 +588,7 @@ export class MenuPanel {
     if (page.id === 'review') this.top = 668;
     if (page.chart || page.detail) this.top = 808;
     if (page.report) this.top = 876;
-    if (page.id==='receive') this.top = 699;
+    if (page.drillBest!==undefined) this.top = 699;
     if (page.history) this.top += 104;
     const footH = page.footer ? 74 : 34;
     this.rowH = Math.min(104, Math.floor((Hc - 30 - this.top - footH) / Math.max(1, n)));
@@ -606,7 +612,7 @@ export class MenuPanel {
     if (page.detail) drawLineReview(g,page.detail,offset);
     if (page.chart) drawChart(g,page.chart,offset);
     if (page.stats) this.drawStats(page.stats, this.top - (page.history ? 296 : 192));
-    if (page.id==='receive') drawServeGuide(g,page.bestReceive,offset);
+    if (page.drillBest!==undefined) drawDrillGuide(g,page,offset);
     if (page.history) drawReceives(g,page.history,this.top-116);
     if (page.report) drawReport(g,page.report,offset);
     this.items.forEach((it, i) => {

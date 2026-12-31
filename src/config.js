@@ -153,7 +153,7 @@ export function saveSettings(s) {
 }
 
 export function loadBest() {
-  const best = { challenge: 0, training: 0, keepup: 0, wins: 0, pressure: 0, receive: 0 };
+  const best = { challenge: 0, training: 0, keepup: 0, wins: 0, pressure: 0, receive: 0, block: 0, blockGuided: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(BEST_KEY));
     for (const key of Object.keys(best)) {

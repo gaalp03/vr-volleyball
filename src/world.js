@@ -2,6 +2,7 @@
 // HDR égbolt + környezeti fény, tükröződő tenger hullámtöréssel, homokdűnék, pálmák,
 // lelátók animált közönséggel, reflektorok, fényfüzérek, fáklyák, sirályok, hajók – és a pálya.
 import * as THREE from 'three';
+import { NetMotion } from './net.js';
 import { LINE_WIDTH } from './config.js';
 import { sand, relief } from './coast.js';
 import { floodlights } from './floodlights.js';
@@ -170,15 +171,33 @@ function bannerTexture() {
 }
 
 function netTexture() {
-  const t = canvasTex(256, 256, (g, w, h) => {
-    g.clearRect(0, 0, w, h);
-    g.strokeStyle = '#202020';
-    g.lineWidth = 1.3;
-    const step = 32;
-    for (let x = 0; x <= w; x += step) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
-    for (let y = 0; y <= h; y += step) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
-    g.fillStyle = '#111';
-    for (let x = 0; x <= w; x += step) for (let y = 0; y <= h; y += step) g.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);
+  const t = canvasTex(512,512,(g,w,h)=>{
+    const step = 64;
+    // Weave narrow highlights into both cords and wrap the crossings.
+    for (let axis=0;axis<2;axis++) {
+      g.save();
+      if (axis) g.transform(0,1,1,0,0,0);
+      for (let x=0;x<=w;x+=step) {
+        g.fillStyle='#141b29';
+        g.fillRect(x-1.3,0,2.6,h);
+        g.fillStyle='#728294';
+        g.fillRect(x-.92,0,.65,h);
+        g.fillStyle='#12152088';
+        for (let y=0;y<h;y+=4) g.fillRect(x-1.2,y,2.4,.85);
+      }
+      g.restore();
+    }
+    for (let x=0;x<=w;x+=step) for (let y=0;y<=h;y+=step) {
+      g.save();
+      g.translate(x,y);
+      g.rotate((x+y)%(step*2) ? .56 : -.56);
+      g.fillStyle='#131b25';
+      g.fillRect(-3,-3.6,6,7.2);
+      g.fillStyle='#86949e';
+      g.fillRect(-2,-2.8,1.3,5.6);
+      g.fillRect(.3,-2.8,.85,5.6);
+      g.restore();
+    }
   });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
@@ -351,8 +370,6 @@ export class World {
     this.timeMode = opts.time || 'sunset';
     this.time = 0;
     this.excite = 0;
-    this.netAnim = 0;
-    this.netAnimX = 0;
     this.courtGroup = new THREE.Group();
     scene.add(this.courtGroup);
     this.crowdU = { uTime: { value: 0 }, uExcite: { value: 0 } };
@@ -1187,7 +1204,8 @@ export class World {
     for (const m of [metalMesh, padMesh]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
     // háló
     M.net.map.repeat.set((2 * hw) / 0.1 / 8, netDepth / 0.1 / 8);
-    const netGeo = new THREE.PlaneGeometry(2 * hw, netDepth, 28, 6);
+    const segments = Math.ceil(hw*10)*2;
+    const netGeo = new THREE.PlaneGeometry(2 * hw, netDepth, segments, 10);
     this.netMesh = new THREE.Mesh(netGeo, M.net);
     this.netMesh.position.set(0, netH - netDepth / 2, 0);
     this.netMesh.castShadow = true;
@@ -1197,20 +1215,20 @@ export class World {
     });
     this.netMesh.renderOrder = 3;
     M.net.forceSinglePass = true;
-    this.netBase = netGeo.attributes.position.array.slice();
     g.add(this.netMesh);
     M.band.map.repeat.set(Math.max(1, Math.round((2 * hw) / 2.1)), 1);
-    const topBand = new THREE.Mesh(new THREE.BoxGeometry(2 * hw, 0.075, 0.014), M.band);
+    const topBand = new THREE.Mesh(new THREE.BoxGeometry(2 * hw, 0.075, 0.014, segments), M.band);
     topBand.position.set(0, netH - 0.0375, 0);
     topBand.castShadow = true;
     g.add(topBand);
+    this.netMotion = new NetMotion(this.netMesh,topBand,hw,netH);
     for (const s of [-1, 1]) {
       const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.8, 6), M.antenna);
       ant.position.set(s * (w / 2), netH - netDepth + 0.9, 0);
       g.add(ant);
     }
     // feszítő kötél + kikötések
-    const ropes = [-hw - 0.15, netH, 0, hw + 0.15, netH, 0];
+    const ropes = [-hw - .15,netH,0,-hw,netH,0,hw,netH,0,hw+.15,netH,0];
     for (const s of [-1, 1]) {
       const top = [s * (hw + 0.15), netH + 0.2, 0];
       ropes.push(...top, s * (hw + 1.4), 0, 0.7, ...top, s * (hw + 1.4), 0, -0.7);
@@ -1222,13 +1240,11 @@ export class World {
     return this.netInfo;
   }
 
-  /** Net movement after impact. */
-  hitNet(x, strength) {
-    this.netAnim = Math.min(1, this.netAnim + strength * 0.12);
-    this.netAnimX = x;
+  hitNet(x,y,fromZ,strength) {
+    this.netMotion.hit(x,y,fromZ,strength);
   }
 
-  update(dt, cheer) {
+  update(dt, cheer, netDt=dt) {
     this.time += dt;
     const t = this.time;
     this.seaU.uTime.value = t;
@@ -1264,18 +1280,7 @@ export class World {
     // közönség
     this.excite = Math.max(cheer ? 1 : 0, this.excite - dt * 0.35);
     this.crowdU.uExcite.value = this.excite;
-    // háló rezgés
-    if (this.netMesh && this.netAnim > 0.001) {
-      this.netAnim *= Math.exp(-dt * 3.5);
-      const pos = this.netMesh.geometry.attributes.position;
-      const base = this.netBase;
-      for (let k = 0; k < pos.count; k++) {
-        const x = base[k * 3], y = base[k * 3 + 1];
-        const fall = Math.exp(-Math.pow((x - this.netAnimX) / 0.9, 2)) * (0.5 - y);
-        pos.array[k * 3 + 2] = Math.sin(t * 22) * this.netAnim * 0.12 * fall;
-      }
-      pos.needsUpdate = true;
-    }
+    this.netMotion.update(netDt);
   }
 }
 

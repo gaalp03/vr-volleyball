@@ -98,27 +98,3 @@ export class HandRig {
     return true;
   }
 }
-
-// Radii in meters. The sleeve's long axis is scaled to the current forearm.
-export function sleeveMesh(band) {
-  const profile = [[0,-.52],[.033,-.52],[.035,-.508],[.035,-.4],[.034,-.385],
-    [.035,-.34],[.037,-.31],[.036,-.29],[.041,-.06],[.047,.09],
-    [.051,.22],[.052,.32],[.05,.44],[.051,.48],[.05,.5],[0,.5]];
-  const geometry = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 24);
-  const pos = geometry.attributes.position;
-  const colors = new Float32Array(pos.count*3);
-  const base = new THREE.Color(0x1c2943);
-  for (let i=0; i<pos.count; i++) {
-    const y = pos.getY(i);
-    const shade = .91 + .09*Math.sin(12*Math.atan2(pos.getX(i),pos.getZ(i)));
-    const value = y < -.38 || y > .44 ? .38 : shade;
-    colors.set([base.r*value,base.g*value,base.b*value],3*i);
-  }
-  geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
-  const sleeve = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.83}));
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(.0356,.0356,.044,24,1,true),band);
-  cuff.position.y = -.452;
-  sleeve.castShadow = sleeve.receiveShadow = true;
-  sleeve.add(cuff);
-  return sleeve;
-}

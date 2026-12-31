@@ -10,7 +10,8 @@ These [Poly Haven](https://polyhaven.com/license) assets are CC0 1.0.
 
 - [Belfast Sunset (Pure Sky)](https://polyhaven.com/a/belfast_sunset_puresky) by Dimitrios Savva, Greg Zaal and Jarod Guest supplies the sunset sky.
 - [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) by Greg Zaal and Jarod Guest supplies the daytime sky.
-- [Sand 01](https://polyhaven.com/a/sand_01) by Rob Tuytel supplies the 1K diffuse and OpenGL normal maps in `coast/sand.jpg` and `coast/relief.jpg`.
+
+The original sand and relief maps are baked with `node tools/sand.mjs` using FFmpeg.
 
 The game decompresses each sky in a shader to light the scene and generate reflections. To rebuild the upper hemisphere texture from the 4K Radiance HDR download, run this pipeline from the project root using Node and FFmpeg. Use the Belfast file and `sunset.webp` for the other sky.
 

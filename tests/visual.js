@@ -28,6 +28,16 @@
   check(position.distanceTo(ball.pos)===0 && position.setFromMatrixPosition(ball.mesh.matrix).distanceTo(ball.pos)<1e-6,'Collision center');
   for(let i=0;i<10;i++)ball.updateVisual(.016,i*.016);
   check(!ball.compression && !ball.glow.visible && !ball.trail.visible,'Sport ball recovery');
+  const velocity = ball.vel.clone(), visible = ball.mesh.visible;
+  ball.setVisible(true);
+  ball.vel.set(12,1,1);
+  ball.updateVisual(.016,.2);
+  check(ball.trail.visible && !ball.glow.visible && ball.trailMat.uniforms.uAlpha.value<.2,'Faint Sport trail');
+  ball.reduced = true;
+  ball.updateVisual(.016,.22);
+  check(!ball.trail.visible && !ball.glow.visible, 'Reduced effects hide the trail');
+  ball.setVisible(visible);
+  ball.vel.copy(velocity);
   ball.reduced = reduced;
   ball.arcade = arcade;
 
@@ -39,6 +49,12 @@
   check(!fx.soft.queue.length && stamp.scale.z>stamp.scale.x && Math.abs(stamp.rotation.y-Math.PI/2)<.01,'Reduced effects preserve directional marks only');
   fx.sand(position,position.clone().set(0,-8,0));
   check(stamp.scale.z===stamp.scale.x,'Vertical impact is circular');
+  fx.kickSand(0,0,g.ai.vel);
+  check(!fx.soft.queue.length,'Reduced effects hide sand spray');
+  fx.setReduced(false);
+  fx.kickSand(0,0,g.ai.vel);
+  check(fx.soft.queue.length>0 && fx.soft.queue.length<=9, 'Bounded foot spray');
+  fx.setReduced(true);
   fx.setReduced(oldReduction);
 
   const menu = g.menu;
@@ -87,6 +103,9 @@
     g.renderer.render(g.scene,g.camera);
     const lights = g.scene.children.filter(c => c.isSpotLight && c.visible);
     check(lights.length === (quality === 'high' && time === 'night' ? 2 : 0), 'Floodlight state');
+    check(w.sun.castShadow === (quality==='high' && time!=='night'), 'Daylight shadows only');
+    const front = w.sections.find(s=>s.front);
+    check(front.mesh.geometry.index.count>w.spectators[quality].index.count, 'Extra detail in the front seats');
     check(w.sections.every(s => s.mesh.geometry === s.variants[quality] && s.mesh.count <= 16), 'Spectator batches');
     check(g.renderer.info.render.triangles > 0, 'Empty scene');
     check(body.skeleton.boneMatrices.every(Number.isFinite), 'Non-finite opponent pose');

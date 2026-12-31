@@ -99,7 +99,7 @@ export function floodlights(scene, glows, cones) {
     cone.translate(0,-L/2,0);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,-1,0),dir.normalize());
     cones.push({geo:cone,matrix:new THREE.Matrix4().compose(head,q,new THREE.Vector3(1,1,1))});
-    // Two crossing beams complement the single shadow-casting key at night.
+    // Two crossing beams complement the broad fill light at night.
     if (i === 0 || i === 3) {
       const light = new THREE.SpotLight(i ? 0xffe6c6 : 0xe6f4ff, 0, 40, .49, .85, 2);
       light.position.copy(head);

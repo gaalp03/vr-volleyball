@@ -134,7 +134,7 @@ export class FX {
     o.updateMatrix();
     for (let i = 0; i < this.craterN; i++) this.craters.setMatrixAt(i, o.matrix);
     scene.add(this.craters);
-    this.footprints = new Footprints(scene);
+    this.footprints = new Footprints(scene, (x,z,velocity) => this.kickSand(x,z,velocity));
   }
 
   setReduced(reduced) {
@@ -192,6 +192,21 @@ export class FX {
   }
 
   /** Becsapódás a homokban: homokszemek, porfelhő, nyom. */
+  kickSand(x,z,velocity) {
+    if (this.reduced) return;
+    const count = this.n(9);
+    for (let i=0;i<count;i++) {
+      const angle=Math.random()*Math.PI*2;
+      const speed=rand(.35,1.3);
+      this.soft.spawn({
+        x:x+rand(-.07,.07), y:.025, z:z+rand(-.07,.07),
+        vx:Math.cos(angle)*speed-.18*velocity.x, vy:rand(.75,1.85), vz:Math.sin(angle)*speed-.18*velocity.y,
+        life:0, max:rand(.23,.44), s0:rand(.013,.032), s1:.01,
+        r:.9, g:.73, b:.53, a0:.86, grav:9.8, drag:1, shape:1, rot:0, rotV:0, floor:.01, fadePow:3,
+      });
+    }
+  }
+
   sand(pos, velocity) {
     // The normal component digs in. Tangential motion drags grains
     // downstream and leaves a longer mark on shallow impacts.

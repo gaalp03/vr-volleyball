@@ -9,17 +9,54 @@ const finger = new THREE.Vector3();
 const from = new THREE.Vector3(), to = new THREE.Vector3();
 const rotation = new THREE.Quaternion(), matrix = new THREE.Matrix4();
 
-function meshGeometry() {
-  return skinGeometry(model, .001, (x, y, z) => {
-    x = Math.abs(x);
-    const hairline = 864 - 108 * smoothstep(82, 6, z);
-    const hair = smoothstep(hairline-7, hairline+4, y) * smoothstep(119, 68, z) * (x < 74 ? 1 : .15);
-    const lips = smoothstep(31, 16, x) * smoothstep(11, 3, Math.abs(y-747)) * smoothstep(133,150,z);
-    const stubble = smoothstep(782,735,y)*smoothstep(702,722,y)*smoothstep(65,118,z);
-    const jaw = 1 - .23 * smoothstep(737,710,y) * smoothstep(620,690,y);
-    const light = (1-.92*hair) * jaw * (1-.4*stubble);
-    return [light, light*(1-.5*lips), light*(1-.18*lips)];
-  });
+// Derive every fit from the source bake, so switching opponents never
+// accumulates scale errors. Vary limb radius perpendicular to each bone.
+function fitBody(geo, profile, skin) {
+  const hair = new THREE.Color(profile.hair);
+  const pigment = new THREE.Color();
+  const { position, color } = geo.attributes;
+  const src = model.vertices;
+  for (let i=0; i<position.count; i++) {
+    const k=i*6, x=src[k], y=src[k+1], z=src[k+2], b=src[k+3];
+    const a=Math.abs(x);
+    from.set(x,y,z).multiplyScalar(.001);
+    let r=1, g=1, blue=1;
+    if (b<=1 && y>670) {
+      const jaw = smoothstep(793,729,y)*smoothstep(673,714,y);
+      const cheek = smoothstep(863,798,y)*smoothstep(728,790,y);
+      const nose = smoothstep(21,8,a)*smoothstep(22,5,Math.abs(y-785))*smoothstep(143,161,z);
+      from.x *= 1+(profile.jaw-1)*jaw+(profile.cheek-1)*cheek;
+      from.z += (profile.chin*jaw*smoothstep(749,719,y)*smoothstep(86,144,z)+profile.nose*nose)*.001;
+      const front = smoothstep(73,132,z);
+      const stubble = smoothstep(789,734,y+Math.max(0,51-a)*.52)*smoothstep(690,716,y)*smoothstep(32,92,z);
+      const lips = smoothstep(31,16,a)*smoothstep(10,4,Math.abs(y-748))*front;
+      const socket = smoothstep(23,6,Math.abs(a-32))*smoothstep(18,6,Math.abs(y-808))*front;
+      const sun = smoothstep(31,7,Math.abs(a-45))*smoothstep(30,8,Math.abs(y-786))*front;
+      r = (1-.27*jaw-.42*socket)*(1-profile.beard*stubble);
+      g = r*(1-.48*lips-.16*sun);
+      blue = r*(1-.20*lips-.1*sun);
+      // The short underlayer follows the actual cranium through the swept
+      // locks. Keep the ear and sideburn boundary clear in profile.
+      const hairline = 874 - 126*smoothstep(128,-28,z);
+      const ear = smoothstep(71,78,a)*smoothstep(849,834,y)*smoothstep(4,27,z);
+      const cover = smoothstep(hairline-3,hairline+6,y)*(1-ear);
+      if (cover>0) {
+        pigment.setRGB(r*skin.r,g*skin.g,blue*skin.b).lerp(hair,cover);
+        r=pigment.r/skin.r;
+        g=pigment.g/skin.g;
+        blue=pigment.b/skin.b;
+      }
+    } else if (b>=2 && (b-2)%3!==2) {
+      to.subVectors(pivots[b+1],pivots[b]).normalize();
+      finger.subVectors(from,pivots[b]);
+      finger.addScaledVector(to,-finger.dot(to));
+      from.addScaledVector(finger,profile.muscle-1);
+    }
+    position.setXYZ(i,from.x,from.y,from.z);
+    color.setXYZ(i,r,g,blue);
+  }
+  position.needsUpdate=color.needsUpdate=true;
+  geo.computeVertexNormals();
 }
 
 // The existing two-bone solver supplies joint locations. Bind each bone
@@ -33,12 +70,16 @@ export class AthleteRig {
       root.add(bone);
       return bone;
     });
-    this.skin = new THREE.MeshStandardMaterial({ color: 0xbb7d5c, roughness: .59, vertexColors: true });
-    const body = new THREE.SkinnedMesh(meshGeometry(), this.skin);
+    this.skin = new THREE.MeshStandardMaterial({ color: 0xbb7d5c, roughness: .79, vertexColors: true });
+    const body = new THREE.SkinnedMesh(skinGeometry(model,.001,()=>[1,1,1]), this.skin);
     body.frustumCulled = false;
     root.add(body);
     body.bind(new THREE.Skeleton(this.bones));
     this.body = body;
+  }
+
+  fit(profile) {
+    fitBody(this.body.geometry, profile, this.skin.color);
   }
 
   align(i, base, q, scale = 1) {
@@ -83,6 +124,8 @@ export class AthleteRig {
     this.segment(first+3, hip, knee);
     this.segment(first+4, knee, ankle);
     rotation.setFromAxisAngle(to.set(0,1,0), (side ? 1 : -1) * .14);
-    this.align(first+5, ankle, rotation);
+    // Roll onto the toes as the heel comes up, settle flat at plant.
+    bend.setFromAxisAngle(to.set(1,0,0), .32*smoothstep(.07,.20,ankle.y));
+    this.align(first+5, ankle, rotation.multiply(bend));
   }
 }

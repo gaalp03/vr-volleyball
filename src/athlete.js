@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from './util.js';
-import { outfit, eyewear } from './kit.js';
+import { profileFor, portrait } from './identity.js';
+import { outfit } from './kit.js';
 import { AthleteRig } from './rig.js';
 
 const _a = new THREE.Vector3();
@@ -37,20 +38,28 @@ export class Athlete {
   wear(kit) {
     if (this.number === kit.number) return;
     this.number = kit.number;
-    this.kit.set(kit);
+    this.profile = profileFor(kit.name);
+    this.kit.set(kit, this.profile);
     this.rig.skin.color.setHex(kit.skin ?? 0xb57451);
+    this.rig.fit(this.profile);
+    this.head.traverse(o => {
+      if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); }
+    });
+    this.face = portrait(this.profile, kit.accent);
+    this.head.clear().add(this.face);
   }
 
   constructor(o) {
     this.root = new THREE.Group();
     this.rig = new AthleteRig(this.root);
     this.kit = outfit(this.root);
-    this.head = eyewear();
+    this.head = new THREE.Group();
+    this.breath = 0;
     this.root.add(this.head);
-    this.wear(o);
     this.root.traverse(m => {
       if (m.isMesh) m.castShadow = m.receiveShadow = true;
     });
+    this.wear(o);
     // állapot
     this.crouch = 0.3;
     this.lean = 0.2;
@@ -86,24 +95,28 @@ export class Athlete {
     const speed = s.move.length();
     const run = clamp(speed / 2.2, 0, 1);
     this.gait += (run - this.gait) * k;
-    this.phase += dt * (3.0 + speed * 2.6);
+    const { tempo, width, stance } = this.profile;
+    this.phase += dt * (3.0 + speed * 2.6) * tempo;
+    this.breath += dt * (2.35 + run * 1.7) * tempo;
     const air = Math.min(1, s.jump / .18);
     const [P, U, F, Rt, C, S0, S1, E0, E1, H0, H1, K0, K1, A0, A1, N] = this.v;
 
     // medence + gerinc
     const bob = Math.abs(Math.sin(this.phase)) * 0.035 * this.gait;
-    P.set(0, 0.98 - this.crouch * 0.36 + bob, 0);
+    const idle = (1 - this.gait) * (1 - air) * (s.armsBusy ? .16 : 1);
+    const shift = .028 * Math.sin(this.breath*.63) * idle;
+    P.set(shift, .98 - this.crouch*.36 + bob + .007*Math.sin(this.breath)*idle, 0);
     const lean = this.lean + this.gait * 0.12;
-    U.set(0, Math.cos(lean), Math.sin(lean));
+    U.set(-shift * .66 + .034 * this.gait * Math.cos(this.phase), Math.cos(lean), Math.sin(lean)).normalize();
     F.set(0, -Math.sin(lean), Math.cos(lean));
-    this.twist = Math.sin(this.phase) * 0.18 * this.gait;
+    this.twist = Math.sin(this.phase) * 0.18 * this.gait + shift*1.7;
     Rt.set(Math.cos(this.twist), 0, -Math.sin(this.twist));
     Rt.addScaledVector(U, -Rt.dot(U)).normalize();
     this.P.copy(P);
     C.copy(P).addScaledVector(U, 0.47);
     this.shoulderC.copy(C);
-    S0.copy(C).addScaledVector(Rt, -0.205);
-    S1.copy(C).addScaledVector(Rt, 0.205);
+    S0.copy(C).addScaledVector(Rt, -0.205 * width);
+    S1.copy(C).addScaledVector(Rt, 0.205 * width);
     N.copy(P).addScaledVector(U, 0.53);
 
     // karok: célok a medencéhez képest + futás közbeni lendítés
@@ -114,7 +127,9 @@ export class Athlete {
       T.copy(this.hand[i]).add(P);
       if (!s.armsBusy) {
         T.z += swing * side * -0.22;
-        T.y += Math.abs(swing) * 0.06;
+        T.y += Math.abs(swing)*.06 + .021*idle*Math.sin(this.breath+side);
+        T.x += side*idle*((width-1)*.34 + .012*Math.cos(this.breath*.8+side));
+        T.z += idle*(.014*Math.sin(this.breath)+side*(stance-.17));
       }
       const S = i === 0 ? S0 : S1;
       const ap = this.armPole;
@@ -123,18 +138,24 @@ export class Athlete {
     }
 
     // lábak
-    const stance = 0.16 + this.crouch * 0.1;
+    const lateral = speed > .05 ? Math.abs(s.move.x)/speed : 0;
+    const spread = stance + this.crouch*.1 + .058*lateral*this.gait;
     const mdir = speed > 0.05 ? _d.set(s.move.x, 0, s.move.y).normalize() : _d.set(0, 0, 0);
     const amp = Math.min(0.42, speed * 0.17);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       const ph = this.phase + (i === 0 ? 0 : Math.PI);
       const A = i === 0 ? A0 : A1;
-      A.set(side * stance, 0.069, (i === 0 ? 0.05 : -0.05) * (1 - this.gait));
-      A.addScaledVector(mdir, Math.sin(ph) * amp);
-      A.y += Math.max(0, Math.cos(ph)) * 0.16 * this.gait;
-      A.y += .12 * air; A.z -= .08 * air;
-      const hip = this.hip[i].copy(P).addScaledVector(Rt, side * 0.095).addScaledVector(U, -0.05);
+      A.set(side * spread, 0.069, (i === 0 ? 0.05 : -0.05) * (1 - this.gait));
+      // During a shuffle the trailing foot closes the gap without
+      // crossing the planted foot. Keep the full stride when running forward.
+      const stride = Math.sin(ph)*amp;
+      A.x += clamp(mdir.x*stride, -.65*spread, .65*spread);
+      A.z += mdir.z*stride;
+      A.y += Math.max(0, Math.cos(ph)) * (.16-.078*lateral) * this.gait;
+      A.y += (.12 + side * .032) * air;
+      A.z -= (.08 - side * .05) * air;
+      const hip = this.hip[i].copy(P).addScaledVector(Rt, side * 0.095 * width).addScaledVector(U, -0.05);
       const pole = this.pole.copy(hip).addScaledVector(F, 0.6).addScaledVector(Rt, side * 0.08);
       ik(hip, A, 0.46, 0.45, pole, i === 0 ? K0 : K1, A);
     }
@@ -163,8 +184,9 @@ export class Athlete {
     }
     this.headYaw += (yaw - this.headYaw) * k;
     this.headPitch += (pitch - this.headPitch) * k;
+    this.face.focus?.(dt,yaw-this.headYaw,pitch-this.headPitch,s.armsBusy);
     this.head.position.copy(hc);
-    this.head.rotation.set(this.headPitch + lean * 0.18, this.headYaw, 0, 'YXZ');
+    this.head.rotation.set(this.headPitch + lean * 0.18, this.headYaw, -.7*shift - this.twist*.1, 'YXZ');
     this.rig.align(0, hc, this.head.quaternion, 1.04);
   }
 }

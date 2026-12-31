@@ -77,13 +77,13 @@ function jerseyMap({ jersey, accent, number, name }) {
 
 export function outfit(root) {
   const jersey = new THREE.MeshStandardMaterial({ roughness: .8 });
-  const nylon = new THREE.MeshStandardMaterial({ roughness: .74 });
+  const nylon = new THREE.MeshStandardMaterial({ roughness: .74, side: THREE.DoubleSide });
   const trim = new THREE.MeshStandardMaterial({ roughness: .68 });
   const torso = new THREE.Mesh(fabric([
     [-.04,.159,.116],[-.023,.166,.12],[.024,.173,.123],[.051,.166,.118],
     [.075,.174,.123],[.105,.161,.117],[.144,.158,.11],[.217,.169,.112],
     [.286,.2,.125],[.36,.218,.14],[.404,.232,.137],[.45,.247,.131],
-    [.49,.235,.12],[.515,.212,.115],[.545,.177,.104],[.567,.104,.087],[.575,.061,.071],
+    [.49,.241,.12],[.515,.225,.115],[.545,.177,.104],[.567,.104,.087],[.575,.061,.071],
   ]), jersey);
   const waist = new THREE.Mesh(fabric([
     [-.137,.188,.132],[-.115,.2,.146],[-.065,.194,.151],[-.02,.185,.135],
@@ -91,11 +91,12 @@ export function outfit(root) {
   ]), nylon);
   // A separate cuff on each articulated thigh follows lunges and split steps.
   const leg = fabric([
-    [-.005,.097,.097],[0,.108,.115],[.008,.11,.119],[.02,.111,.12],
+    [-.003,.043,.05],[-.005,.097,.097],[0,.108,.115],[.008,.11,.119],[.02,.111,.12],
     [.084,.107,.114],[.142,.11,.128],[.189,.109,.131],[.216,.094,.106],
   ], .004);
-  const arm = fabric([[0,.074,.073],[.008,.083,.086],[.07,.086,.091],
-    [.156,.093,.099],[.203,.082,.084],[.234,.053,.055],[.245,.001,.001]], .0016);
+  const arm = fabric([[.003,.033,.035],[-.002,.054,.056],[.001,.061,.063],[.009,.061,.063],
+    [.014,.059,.06],[.025,.061,.063],[.047,.063,.065],[.087,.068,.071],
+    [.14,.071,.074],[.165,.068,.07],[.192,.057,.058],[.21,.038,.038],[.22,.001,.001]], .0014);
   const legs = [], sleeves = [];
   for (let i = 0; i < 2; i++) {
     const shorts = new THREE.Mesh(leg, nylon);
@@ -113,21 +114,34 @@ export function outfit(root) {
   }
   return {
     torso, waist,
-    set(kit) {
+    set(kit, {width,depth,muscle}) {
+      torso.scale.set(width,1,depth);
+      waist.scale.set(width,1,depth);
+      for (const leg of legs) leg.scale.set(width,1,depth);
+      for (const sleeve of sleeves) sleeve.scale.set(muscle,1,muscle);
+      trim.map?.dispose();
+      trim.map = canvasTex(128,256,(g,w,h)=>{
+        g.fillStyle=kit.jersey;
+        g.fillRect(0,0,w,h);
+        g.fillStyle=kit.accent;
+        g.fillRect(0,h-40,w,22);
+        g.fillRect(0,h-51,w,4);
+        g.fillStyle='#06133189';
+        g.fillRect(0,h-14,w,14);
+      });
       jersey.map?.dispose();
       jersey.map = jerseyMap(kit);
       nylon.color.setHex(kit.shorts);
-      trim.color.set(kit.jersey);
     },
     fit(i, hip, knee, shoulder, elbow) {
       cuff(legs[i], hip, knee, .237);
-      cuff(sleeves[i], shoulder, elbow, .165);
+      cuff(sleeves[i], shoulder, elbow, .147);
     },
   };
 }
 
 // A curved polycarbonate shield with a recessed bridge and rubber temples.
-export function eyewear() {
+export function eyewear(withCap) {
   const frame = [];
   const add = (geo, matrix, color) => frame.push({ geo, matrix, color });
   const rim = 0x141920;
@@ -153,6 +167,7 @@ export function eyewear() {
   const glass = new THREE.MeshStandardMaterial({ color: 0x285173, metalness: .86,
     envMapIntensity: 1.2, roughness: .13, side: THREE.DoubleSide });
   group.add(new THREE.Mesh(lens, glass));
+  if (!withCap) return group;
   // Close-fitting panel cap with stitched gores and a curved sun visor.
   const cap = new THREE.SphereGeometry(1, 32, 12, 0, Math.PI * 2, 0, 1.61);
   cap.scale(.091,.091,.115);

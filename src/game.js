@@ -118,12 +118,13 @@ export class Game {
     if (this.court && this.xr && Math.abs(this.court.d - c.d) > 1e-3) this.rig.position.z += (c.d - this.court.d) * 0.5;
     this.court = c;
     this.input.court = c;
+    this.world.setVenue(this.rival?.venue);
     this.net = this.world.buildCourt(c.w, c.d, c.netH);
     this.world.netMotion.reset();
     this.ai.diffKey = this.difficulty;
     this.ai.setup(c, this.diff, this.opponent);
     // eredményjelző a túloldalon, a távolsághoz méretezve
-    const sc = clamp((c.d * 1.5 + 0.9) / 4.2, 0.85, 2.6);
+    const sc = clamp((c.d * 1.5 + 0.9) / 4.2, 0.85, 3.2);
     // Clear the top tape from the starting position even on a full court.
     const eye = this.mode==='block' ? this.block.top : 1.58;
     const skyline = eye + (c.netH + 0.04 - eye) * (c.d * 1.5 + 0.9) / (c.d * 0.5);
@@ -593,7 +594,7 @@ export class Game {
         ...objectives.map((label, i) => ({ label, disabled: true, earned: !!(this.tour.medals[index] & (1 << i)) })),
         { label: 'Back', action: () => this.showTour() },
       ],
-      footer: `Victory reward  •  ${KITS[index + 1].label} ball`,
+      footer: `${r.venue}   •   Win the ${KITS[index + 1].label} ball`,
     });
   }
 

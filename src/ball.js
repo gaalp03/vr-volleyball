@@ -139,11 +139,12 @@ const TRAIL_FS = /* glsl */`
 uniform vec3 uColor;
 uniform vec3 uCore;
 uniform float uAlpha;
+uniform float uFalloff;
 varying float vT;
 varying float vSide;
 void main() {
   float across = 1.0 - vSide * vSide;
-  float along = pow(1.0 - vT, 1.6);
+  float along = pow(max(0.,1.0 - vT), uFalloff);
   float core = pow(across, 6.0);
   vec3 col = mix(uColor, uCore, core * (1.0 - vT));
   float a = uAlpha * along * (across * 0.55 + core * 0.6);
@@ -244,7 +245,7 @@ export class Ball {
     geo.setAttribute('aSide', new THREE.BufferAttribute(side, 1));
     geo.setAttribute('aT', new THREE.BufferAttribute(tt, 1));
     this.trailMat = new THREE.ShaderMaterial({
-      uniforms: { uColor: { value: new THREE.Color() }, uCore: { value: new THREE.Color(2.2, 2.1, 1.9) }, uAlpha: { value: 0 }, uWidth: { value: BALL_R * 0.66 } },
+      uniforms: { uColor: { value: new THREE.Color() }, uCore: { value: new THREE.Color(2.2, 2.1, 1.9) }, uAlpha: { value: 0 }, uFalloff: { value: 1.6 }, uWidth: { value: BALL_R * 0.66 } },
       vertexShader: TRAIL_VS, fragmentShader: TRAIL_FS,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
@@ -339,7 +340,7 @@ export class Ball {
       this.marker.scale.set(p, p, 1);
     }
 
-    if (!this.arcade || this.reduced || !this.mesh.visible) {
+    if (this.reduced || !this.mesh.visible) {
       this.glow.visible = this.trail.visible = false;
       this.trailAlpha = 0;
       return;
@@ -355,8 +356,11 @@ export class Ball {
     }
     pts[0].copy(this.pos);
     // ugrás (teleport) esetén ne húzzon csíkot
-    if (pts[1].distanceToSquared(pts[0]) > 4) this.resetTrail();
-    const want = this.mesh.visible ? sstep(5.5, 10, speed) : 0;
+    if (pts[1].distanceToSquared(pts[0]) > 4) {
+      for (const p of pts) p.copy(this.pos);
+      this.trailAlpha = 0;
+    }
+    const want = this.arcade ? sstep(5.5, 10, speed) : sstep(6, 11, speed);
     this.trailAlpha += (want - this.trailAlpha) * Math.min(1, dt * (want > this.trailAlpha ? 20 : 4));
     const vis = this.trailAlpha > 0.01;
     this.trail.visible = vis;
@@ -376,11 +380,15 @@ export class Ball {
       const heat = sstep(10, 16, speed);
       _col.setRGB(0.45 + heat * 1.9, 0.95 - heat * 0.25, 1.6 - heat * 1.4);
       this.trailMat.uniforms.uColor.value.copy(_col).lerp(this.trailColor, 0.55);
-      this.trailMat.uniforms.uAlpha.value = this.trailAlpha * .52;
+      const u = this.trailMat.uniforms;
+      if (!this.arcade) u.uColor.value.setRGB(.82,.88,1);
+      u.uWidth.value = BALL_R * (this.arcade ? .66 : .38);
+      u.uFalloff.value = this.arcade ? 1.6 : 4.5;
+      u.uAlpha.value = this.trailAlpha * (this.arcade ? .52 : .19);
     }
     // izzás
     const ga = sstep(9, 15, speed) * (this.mesh.visible ? 1 : 0);
-    this.glow.visible = ga > 0.01;
+    this.glow.visible = this.arcade && ga > 0.01;
     if (this.glow.visible) {
       this.glow.position.copy(this.pos);
       this.glow.material.opacity = ga * 0.75;

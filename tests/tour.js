@@ -11,11 +11,25 @@
     g.endRally(winner, 'Test', '');
     g.nextAfterPoint();
   };
+  const hair = new Set(), body = new Set(), jaws = new Set();
+  const inspectRival = i => {
+    const athlete = g.ai.athlete;
+    const geo = athlete.rig.body.geometry;
+    const venue = ['Pacific Beach','Coral Pier','Basalt Cove','Coral Pier','Basalt Cove'][i];
+    check(g.world.venue===venue && (!i || g.world.backdrop?.name===venue), 'Tour venue');
+    check(g.scene.children.filter(c=>['Coral Pier','Basalt Cove'].includes(c.name)).length===Number(i!==0), 'Single scenery batch');
+    hair.add(athlete.profile.style);
+    body.add(athlete.kit.torso.scale.x);
+    jaws.add(athlete.profile.jaw);
+    check(geo.attributes.position.array.every(Number.isFinite), 'Valid fitted geometry');
+  };
+  const neutral = g.ai.athlete.rig.body.geometry.attributes.position.array.slice();
   const prefs = JSON.stringify(g.settings);
   select('Beach Tour');
   check(g.menu.items[1].disabled, 'Rival locked before first win');
   select('Rio');
   select('Start Match');
+  inspectRival(0);
   g.onSelect(g.input.hands[0]);
   testContact('hand');
   g.ball.pos.set(0, 0.105, -1.4);
@@ -37,6 +51,7 @@
   check(g.tour.cleared === 1 && !g.tour.saves[1], 'Loss leaves next rival locked');
   select('Play Again');
   for (const [i, points] of [[1, 7], [2, 9], [3, 11], [4, 15]]) {
+    inspectRival(i);
     check(g.stage === i && g.targetPoints === points, 'Tour stage and target');
     g.score.player = g.score.ai = points - 1;
     point('player');
@@ -48,6 +63,7 @@
       select('Start Match');
     }
   }
+  check(hair.size===5 && body.size===5 && jaws.size===5, 'Distinct hair, faces and builds');
   check(g.menu.page.title === 'CUP CHAMPION', 'Final victory');
   select('Beach Tour');
   select('Ball Locker');
@@ -56,6 +72,8 @@
   select('Back');
   select('Main Menu');
   select('Quick Match');
+  check(g.world.venue==='Pacific Beach' && !g.world.backdrop, 'Quick Match scenery');
+  check(g.ai.athlete.rig.body.geometry.attributes.position.array.every((x,i)=>x===neutral[i]), 'No cumulative body scaling');
   check(g.ai.athlete.number === '7' && g.targetPoints === g.settings.points &&
     g.diff.label === 'Normal' && JSON.stringify(g.settings) === prefs, 'Quick Match restored');
   g.showMain();

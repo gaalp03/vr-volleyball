@@ -35,7 +35,8 @@ function impression() {
 }
 
 export class Footprints {
-  constructor(scene) {
+  constructor(scene, onPlant) {
+    this.onPlant = onPlant;
     this.now = {value:0};
     this.latest = 0;
     this.index = 0;
@@ -120,7 +121,9 @@ export class Footprints {
       if (height > .115) this.airborne[i] = true;
       if (!this.airborne[i] || height > .085) continue;
       const side = i ? 1 : -1;
-      this.place(ai.pos.x+c*a.x+s*a.z,ai.pos.y-s*a.x+c*a.z,ai.facing+side*.14,side);
+      const x = ai.pos.x+c*a.x+s*a.z, z = ai.pos.y-s*a.x+c*a.z;
+      this.place(x,z,ai.facing+side*.14,side);
+      this.onPlant?.(x,z,ai.vel);
       this.airborne[i] = false;
     }
   }

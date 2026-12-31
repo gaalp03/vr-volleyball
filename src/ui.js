@@ -716,13 +716,16 @@ varying vec2 vUv;
 void main() {
   vec2 cells = vUv * uGrid;
   vec2 cid = floor(cells) + 0.5;
-  vec3 c = textureGrad(map, cid / uGrid, dFdx(vUv), dFdy(vUv)).rgb;
+  float px = max(fwidth(cells.x), fwidth(cells.y));
+  // Once an LED spans fewer than two pixels, sample the continuous glyph.
+  float distanceFade = smoothstep(.3, .65, px);
+  vec2 uv = mix(cid/uGrid, vUv, distanceFade);
+  vec3 c = textureGrad(map, uv, dFdx(vUv), dFdy(vUv)).rgb;
   vec2 f = fract(cells) - 0.5;
   float d = length(f);
-  float px = max(fwidth(cells.x), fwidth(cells.y));
   float dotm = 1.0 - smoothstep(0.36 - px * 0.5, 0.36 + px * 0.5, d);
-  float m = mix(dotm * 1.55, 0.62, smoothstep(0.35, 0.9, px));
-  float scan = 0.96 + 0.04 * sin(vUv.y * 40.0 - uTime * 6.0);
+  float m = mix(dotm * 1.55, 0.68, distanceFade);
+  float scan = 1.0 + (1.-distanceFade) * 0.04 * sin(vUv.y * 40.0 - uTime * 6.0);
   vec3 col = c * m * uGain * scan + vec3(0.004, 0.006, 0.01);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -766,11 +769,9 @@ export class Scoreboard {
       const leg = new THREE.Mesh(legGeo, metal);
       leg.position.x = s * SW * 0.36;
       leg.position.z = -0.02;
-      leg.castShadow = true;
       this.legs.push(leg);
       this.mesh.add(leg);
     }
-    frame.castShadow = true;
     this.mesh.add(frame, screen, strip, top);
     this.state = null;
   }
@@ -820,13 +821,13 @@ export class Scoreboard {
       };
       panel(8,'YOU',state.p,'#67d9ff',state.server==='player');
       panel(666,state.opponent,state.a,'#ff8b72',state.server==='ai');
-      type(g,'SETS',512,60,`48px ${DISPLAY}`,gold,255,'center');
+      type(g,'SETS',512,60,`58px ${DISPLAY}`,gold,255,'center');
       type(g,`${state.ps}  –  ${state.as}`,512,133,`bold 72px ${FONT}`,white,272,'center');
-      type(g,state.situation || `TO ${state.target}`,512,223,`53px ${DISPLAY}`,gold,277,'center');
+      type(g,state.situation || `TO ${state.target}`,512,223,`62px ${DISPLAY}`,gold,277,'center');
     } else {
       glowText(state.title, 512, 66, `64px ${DISPLAY}`, '#ffd25a', 5);
       glowText(state.big, 512, 172, `108px ${DISPLAY}`, '#ffffff', 6);
-      glowText(state.small || '', 512, 250, `600 38px ${FONT}`, '#9fe8ff', 8);
+      glowText(state.small || '', 512, 250, `700 48px ${FONT}`, '#c0f1ff', 2);
       ballIcon(g, 80, 66, 26);
       ballIcon(g, W - 80, 66, 26);
     }
@@ -839,7 +840,7 @@ export class Scoreboard {
     g.fillRect(40, 282, W - 80, 3);
     if (state.hint) {
       const lines = state.hint.split('\n');
-      lines.forEach((ln, i) => glowText(ln, 512, 330 + i * 40 - (lines.length - 1) * 20, `700 36px ${FONT}`, '#9dffc0', 8));
+      lines.forEach((ln, i) => glowText(ln, 512, 340 + i * 49 - (lines.length - 1) * 25, `700 ${lines.length>1 ? 44 : 52}px ${FONT}`, '#baffd5', 2));
     } else {
       glowText('BEACH CUP   /   PRO SERIES', 512, 334, `51px ${DISPLAY}`, '#ffd243', 2);
     }

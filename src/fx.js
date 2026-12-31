@@ -63,6 +63,7 @@ class Pool {
   }
   update(dt) {
     const L = this.list;
+    if (!L.length && !this.queue.length) return;
     for (const q of this.queue) L.push(q);
     this.queue.length = 0;
     let n = 0;
@@ -125,14 +126,12 @@ export class FX {
       uniforms: this.craterU, vertexShader: craterVert, fragmentShader: craterFrag,
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
     }), this.craterN);
+    this.craters.count = 0;
     this.craters.frustumCulled = false;
     this.craters.renderOrder = 2;
     this.craterLife = new Float32Array(this.craterN).fill(99);
     this.craterIdx = 0;
-    const o = this.craterStamp = new THREE.Object3D();
-    o.position.y = -50;
-    o.updateMatrix();
-    for (let i = 0; i < this.craterN; i++) this.craters.setMatrixAt(i, o.matrix);
+    this.craterStamp = new THREE.Object3D();
     scene.add(this.craters);
     this.footprints = new Footprints(scene, (x,z,velocity) => this.kickSand(x,z,velocity));
   }
@@ -247,6 +246,7 @@ export class FX {
     this.craters.setMatrixAt(i, o.matrix);
     this.craters.instanceMatrix.needsUpdate = true;
     this.craterLife[i] = 0;
+    this.craters.count = Math.max(this.craters.count,i+1);
   }
 
   /** Konfetti eső. */
@@ -326,14 +326,18 @@ export class FX {
       R.m.material.uniforms.uAlpha.value = (1 - k) * 0.9;
       R.m.material.uniforms.uInner.value = 0.55 + 0.35 * k;
     }
-    let dirty = false;
-    for (let i = 0; i < this.craterN; i++) {
+    if (!this.craters.count) return;
+    let dirty = false, live = false;
+    for (let i = 0; i < this.craters.count; i++) {
       if (this.craterLife[i] > 12) continue;
       this.craterLife[i] += dt;
       const a = this.craterLife[i] < 9 ? 1 : Math.max(0, 1 - (this.craterLife[i] - 9) / 3);
+      if (a>0) live=true;
+      if (a===this.craterAlpha[i]) continue;
       this.craterAlpha[i] = a;
       dirty = true;
     }
+    if (!live) this.craterIdx = this.craters.count = 0;
     if (dirty) this.craters.geometry.attributes.iAlpha.needsUpdate = true;
   }
 }

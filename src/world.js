@@ -3,6 +3,7 @@
 // lelátók animált közönséggel, reflektorok, fényfüzérek, fáklyák, sirályok, hajók – és a pálya.
 import * as THREE from 'three';
 import { buildVenue, refereeChair, sideline } from './venue.js';
+import { ViewBatches } from './visibility.js';
 import { NetMotion } from './net.js';
 import { LINE_WIDTH } from './config.js';
 import { sand, relief } from './coast.js';
@@ -371,6 +372,7 @@ void main() {
 export class World {
   constructor(scene, renderer, opts = {}) {
     this.scene = scene;
+    this.view = new ViewBatches(scene);
     this.renderer = renderer;
     this.quality = opts.quality || 'high';
     this.timeMode = opts.time || 'sunset';
@@ -461,7 +463,7 @@ export class World {
     this.terrain = new THREE.Mesh(geo, this.sandMat);
     this.terrain.receiveShadow = true;
     this.terrain.renderOrder = -2;
-    this.scene.add(this.terrain);
+    this.scene.add(this.view.surface(this.terrain,20));
   }
 
   // ---------------------------------------------------------------- tenger
@@ -512,7 +514,7 @@ export class World {
       parts.push({geo,matrix:mat(x,WATER_Y,z)});
     }
     this.islandMat = new THREE.MeshStandardMaterial({ color:0x442233, vertexColors:true, roughness:1 });
-    this.scene.add(new THREE.Mesh(mergeGeos(parts), this.islandMat));
+    this.scene.add(this.view.surface(new THREE.Mesh(mergeGeos(parts), this.islandMat),80));
     // világítótorony a jobb oldali szigeten
     const lh = new THREE.Mesh(
       mergeGeos([
@@ -603,32 +605,33 @@ export class World {
       this.palms.push({ top, yaw, fronds, phase: R() * 10, index: i });
     });
     this.palmTrunks.instanceMatrix.needsUpdate = true;
-    this.palmFronds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+
     for (const m of [this.palmTrunks, this.palmFronds, this.palmCocos]) {
       m.castShadow = true;
       m.receiveShadow = true;
       m.frustumCulled = false;
       this.scene.add(m);
     }
-    this.updatePalms(0);
+    this.placePalms();
+    this.view.instances(this.palmTrunks);
+    this.view.instances(this.palmCocos,3);
+    this.view.instances(this.palmFronds,FR,.56);
   }
 
-  updatePalms(time) {
-    const o = this._po || (this._po = new THREE.Object3D());
+  placePalms() {
+    const o = new THREE.Object3D();
     o.rotation.order = 'YZX';
-    const c = this._pc || (this._pc = new THREE.Object3D());
+    const c = new THREE.Object3D();
     let li = 0;
     for (const p of this.palms) {
-      const wind = Math.sin(time * 0.9 + p.phase) * 0.5 + Math.sin(time * 2.3 + p.phase * 1.7) * 0.2;
       for (const f of p.fronds) {
         o.position.copy(p.top);
-        o.rotation.set(f.tw + wind * 0.05, p.yaw + f.a + Math.sin(time * 0.7 + f.a) * 0.03, f.d + wind * 0.06 * (0.6 + Math.sin(f.a * 3.0)));
+        o.rotation.set(f.tw, p.yaw + f.a + Math.sin(f.a)*.03, f.d);
         o.scale.setScalar(f.s);
         o.updateMatrix();
         this.palmFronds.setMatrixAt(li++, o.matrix);
       }
       // Coconuts are fixed to the trunk. Only the fronds move in the wind.
-      if (time !== 0) continue;
       for (let k = 0; k < 3; k++) {
         const a = p.yaw + k * 2.1;
         c.position.set(p.top.x + Math.cos(a) * 0.17, p.top.y - 0.2 - (k === 2 ? 0.08 : 0), p.top.z + Math.sin(a) * 0.17);
@@ -637,7 +640,24 @@ export class World {
       }
     }
     this.palmFronds.instanceMatrix.needsUpdate = true;
-    if (time === 0) this.palmCocos.instanceMatrix.needsUpdate = true;
+    this.palmCocos.instanceMatrix.needsUpdate = true;
+
+    // Bend the tips in local space, with the same wind in both eyes and
+    // the depth pass. No per-leaf matrix construction or streaming.
+    const material=this.palmFronds.material;
+    const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,
+      map:material.map,alphaTest:material.alphaTest,side:THREE.DoubleSide});
+    this.palmFronds.customDepthMaterial=depth;
+    material.onBeforeCompile=depth.onBeforeCompile=shader=>{
+      shader.uniforms.uWindTime=this.swayU.uTime;
+      shader.vertexShader='uniform float uWindTime;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>', `#include <begin_vertex>
+          float phase = dot(instanceMatrix[3].xz, vec2(.37,.52)) + instanceMatrix[0].x;
+          float wind = sin(uWindTime*.9+phase) + .36*sin(uWindTime*2.3+phase*1.7);
+          transformed.y += .083 * wind * uv.y * uv.y;
+          transformed.z += .06 * sin(uWindTime*.73+phase) * uv.y;
+        `);
+    };
   }
 
   buildGrass() {
@@ -682,7 +702,7 @@ export class World {
     }
     inst.count = n;
     inst.receiveShadow = true;
-    this.scene.add(inst);
+    this.scene.add(this.view.instances(inst));
   }
 
   // ---------------------------------------------------------------- lelátók és közönség
@@ -691,7 +711,10 @@ export class World {
     // the rings indexed and share the same vertices as the arms wave.
     const positions = [], parts = [], arms = [], indices = [];
     const n = front ? (detailed ? 12 : 9) : detailed ? 7 : 5;
-    const loft = (part, rings, mirror = 1, arm = 0, sides = n) => {
+    // Spend the extra front-row resolution on heads and torsos. Fingers,
+    // shoes and sleeves have a much smaller cross-section on screen.
+    const limb = front ? (detailed ? 8 : 6) : (detailed ? 6 : 5);
+    const loft = (part, rings, mirror = 1, arm = 0, sides = limb) => {
       for (let j = 0; j < rings.length; j++) {
         const [y, rx, rz, z, x = 0] = rings[j];
         const start = parts.length;
@@ -708,25 +731,25 @@ export class World {
       }
     };
     loft(1, [[.425,.157,.114,-.01],[.55,.18,.125,.012],[.671,.154,.103,.015],
-      [.838,.19,.132,.029],[.954,.195,.118,.043],[1.008,.161,.093,.049],[1.037,.066,.059,.055]]);
+      [.838,.19,.132,.029],[.954,.195,.118,.043],[1.008,.161,.093,.049],[1.037,.066,.059,.055]],1,0,n);
     loft(0, [[1.008,.065,.063,.054],[1.12,.052,.054,.072]]);
     if (front) {
       // Rounded jaw, cheekbones, brow, hair and a ribbed collar.
       loft(0, [[1.067,.014,.026,.13],[1.08,.044,.061,.113],[1.111,.065,.088,.091],
         [1.153,.076,.1,.082],[1.187,.08,.096,.082],[1.222,.081,.099,.083],
-        [1.253,.076,.091,.08],[1.286,.054,.072,.077]]);
+        [1.253,.076,.091,.08],[1.286,.054,.072,.077]],1,0,n);
       loft(1, [[1.021,.096,.084,.054],[1.038,.081,.072,.055],[1.042,.059,.058,.056]]);
       loft(0, [[1.14,.011,.008,.179],[1.155,.017,.017,.182],[1.195,.006,.008,.173]],1,0,6);
       loft(5, [[1.112,.014,.004,.178],[1.118,.025,.005,.18],[1.122,.017,.004,.179]],1,0,6);
       loft(2, [[1.149,.066,.059,.039],[1.204,.086,.093,.069],[1.238,.09,.11,.08],
-        [1.271,.084,.099,.075],[1.303,.063,.071,.07],[1.32,.031,.048,.077],[1.324,.001,.001,.077]]);
+        [1.271,.084,.099,.075],[1.303,.063,.071,.07],[1.32,.031,.048,.077],[1.324,.001,.001,.077]],1,0,n);
       // Optional visor and tied hair use the same material and instance seed.
       loft(6, [[1.219,.082,.082,.163],[1.231,.087,.09,.153],[1.236,.051,.056,.129]]);
       loft(7, [[1.261,.016,.018,.02],[1.31,.051,.051,.009],[1.359,.041,.046,.008],[1.375,.002,.003,.008]],1,0,7);
     } else {
       loft(0, [[1.072,.022,.031,.127],[1.105,.058,.078,.093],[1.173,.082,.097,.083],
-        [1.249,.083,.086,.084],[1.293,.045,.053,.08]]);
-      loft(2, [[1.208,.089,.1,.079],[1.27,.09,.097,.075],[1.31,.062,.07,.07],[1.327,.002,.003,.07]]);
+        [1.249,.083,.086,.084],[1.293,.045,.053,.08]],1,0,n);
+      loft(2, [[1.208,.089,.1,.079],[1.27,.09,.097,.075],[1.31,.062,.07,.07],[1.327,.002,.003,.07]],1,0,n);
       if (detailed) loft(0, [[1.151,.018,.02,.169],[1.201,.007,.01,.169]],1,0,4);
     }
     for (const s of [-1,1]) {
@@ -797,7 +820,7 @@ export class World {
     stepsMesh.castShadow = true;
     stepsMesh.receiveShadow = true;
     const railMesh = new THREE.Mesh(mergeGeos(rails.map((r) => ({ ...r, color: 0xc8cdd2 }))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.85 }));
-    this.scene.add(stepsMesh, railMesh);
+    this.scene.add(this.view.surface(stepsMesh,5), railMesh);
     // reklámtábla a lelátók előtt
     const bt = bannerTexture();
     const banners = [];
@@ -807,17 +830,18 @@ export class World {
     this.bannerMat = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.5, emissive: 0xffffff, emissiveMap: bt, emissiveIntensity: 0.15 });
     this.scene.add(new THREE.Mesh(mergeGeos(banners), this.bannerMat));
 
-    // Cull each seating section independently. Both detail levels share instance buffers.
+    // One front row and one grandstand batch per side. Both quality
+    // levels share the seat transforms, skin tones and gesture seeds.
     this.spectators = { high: this.makeSpectator(true), normal: this.makeSpectator(false) };
     const frontRow = {high:this.makeSpectator(true,true),normal:this.makeSpectator(false,true)};
     this.sections = [];
-    const size = 4;
-    const capacity = rows * size;
+
     const shirtCols = [0x833e32, 0xdbac4b, 0x345f89, 0xd5d4cb, 0x586952, 0xa6643c, 0x474353, 0x204f52, 0xbe7776, 0x262930, 0x60303d, 0x407784];
     const skins = [[0.62, 0.36, 0.24], [0.48, 0.27, 0.16], [0.26, 0.14, 0.08], [0.75, 0.5, 0.36], [0.16, 0.09, 0.05]];
     const c = new THREE.Color();
     const cm = new THREE.MeshStandardMaterial({ roughness: 0.8 });
     const section = (sources) => {
+      const capacity = (sources===frontRow ? 1 : rows-1)*cols;
       const shirt = new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
       const skin = new THREE.InstancedBufferAttribute(new Float32Array(capacity*3),3);
       const par = new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4);
@@ -835,14 +859,14 @@ export class World {
       mesh.receiveShadow = true;
       mesh.count = 0;
       this.scene.add(mesh);
-      this.sections.push({mesh,variants,front:sources===frontRow});
+      this.sections.push({mesh,variants,front:sources===frontRow,capacity});
       return { mesh, shirt, skin, par };
     };
     const o3 = new THREE.Object3D();
     for (const side of [-1, 1]) {
       const G = standM(side);
-      const blocks = Array.from({length:cols/size}, ()=>section(this.spectators));
-      const front = Array.from({length:cols/size}, ()=>section(frontRow));
+      const blocks = section(this.spectators);
+      const front = section(frontRow);
       for (let r = 0; r < rows; r++) {
         for (let i = 0; i < cols; i++) {
           const empty = R() < 0.15;
@@ -852,7 +876,7 @@ export class World {
           const scale = .91 + R()*.17;
           o3.scale.set(scale, .97+(scale-1)*.52,scale);
           o3.updateMatrix();
-          const { mesh, shirt, skin, par } = (r === 0 ? front : blocks)[Math.floor(i/size)];
+          const { mesh, shirt, skin, par } = r === 0 ? front : blocks;
           const k = mesh.count;
           mesh.setMatrixAt(k, o3.matrix);
           c.setHex(shirtCols[Math.floor(R() * shirtCols.length)]);
@@ -865,8 +889,9 @@ export class World {
       }
     }
     for (const {mesh} of this.sections) {
-      mesh.computeBoundingSphere();
-      mesh.boundingSphere.radius += .78; // Raised arms and jumping during a cheer.
+      const {iShirt,iSkin,iPar} = mesh.geometry.attributes;
+      // Leave space for the raised arms and vertical bounce of a cheer.
+      this.view.instances(mesh,1,.78,[iShirt,iSkin,iPar]);
     }
     const U = this.crowdU;
     cm.onBeforeCompile = (sh) => {
@@ -945,13 +970,14 @@ export class World {
     if (this.venue === name) return;
     this.venue = name;
     if (this.backdrop) {
+      this.view.batches.delete(this.backdrop);
       this.scene.remove(this.backdrop);
       this.backdrop.geometry.dispose();
       this.backdrop.material.map?.dispose();
       this.backdrop.material.dispose();
     }
     this.backdrop = buildVenue(name);
-    if (this.backdrop) this.scene.add(this.backdrop);
+    if (this.backdrop) this.scene.add(this.view.surface(this.backdrop,9));
   }
 
   buildProps() {
@@ -1015,7 +1041,7 @@ export class World {
     const propMesh = new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide }));
     propMesh.castShadow = true;
     propMesh.receiveShadow = true;
-    this.scene.add(propMesh);
+    this.scene.add(this.view.surface(propMesh,6));
     // neon felirat a báron
     this.neonMat = new THREE.MeshBasicMaterial({ map: signTexture('BEACH BAR', '#ff3bd4'), transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.0), this.neonMat);
@@ -1033,7 +1059,7 @@ export class World {
     const parts = [];
     const add = (geo, m, color) => parts.push({ geo, matrix: m, color });
     const cones = [];
-    this.setFloodlights = floodlights(this.scene, this.glows, cones);
+    this.setFloodlights = floodlights(this.scene, this.glows, cones, this.view);
     // fényfüzér oszlopok és huzalok
     const R = rng(29);
     const wires = [];
@@ -1075,7 +1101,7 @@ export class World {
     const wireGeo = new THREE.BufferGeometry();
     wireGeo.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3));
     this.scene.add(new THREE.LineSegments(wireGeo, new THREE.LineBasicMaterial({ color: 0x1a1a1a })));
-    this.bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs.length);
+    this.bulbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.046,0), new THREE.MeshBasicMaterial({ color: 0xffffff }), bulbs.length);
     const o = new THREE.Object3D();
     const cc = new THREE.Color();
     bulbs.forEach(([x, y, z, col], i) => {
@@ -1084,7 +1110,7 @@ export class World {
       this.bulbs.setMatrixAt(i, o.matrix);
       this.bulbs.setColorAt(i, cc.setRGB(col[0], col[1], col[2]));
     });
-    this.scene.add(this.bulbs);
+    this.scene.add(this.view.instances(this.bulbs,6));
     // fáklya lángok + fénytócsák
     const poolPos = [], poolUv = [], poolPh = [];
     this.torchSpots.forEach(([x, z], i) => {
@@ -1122,7 +1148,7 @@ export class World {
     this.scene.add(pools);
     const rig = new THREE.Mesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.5 }));
     rig.castShadow = true;
-    this.scene.add(rig);
+    this.scene.add(this.view.surface(rig,6));
     this.coneU = { uIntensity: { value: 0.2 }, uColor: { value: new THREE.Color(1.0, 0.95, 0.85) } };
     this.cones = new THREE.Mesh(mergeGeos(cones), new THREE.ShaderMaterial({
       uniforms: this.coneU, vertexShader: coneVert, fragmentShader: coneFrag,
@@ -1353,12 +1379,6 @@ export class World {
     this.swayU.uTime.value = t;
     this.birdU.uTime.value = t;
     this.crowdU.uTime.value = t;
-    // Distant leaf movement is slow. Avoid CPU transforms and buffer
-    // uploads at the full headset rate on the Performance preset.
-    if (this.quality==='high' || t >= (this.nextPalmFrame || 0)) {
-      this.updatePalms(t);
-      this.nextPalmFrame = t + 1/30;
-    }
     if (this.birds.visible) this.updateBirds(t);
     // világítótorony villog
     const i = this.lighthouseGlow;

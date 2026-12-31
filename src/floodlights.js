@@ -27,7 +27,7 @@ function optic() {
 
 // Model one mast in local coordinates. Instance it at all four corners,
 // keeping the steelwork, recessed LED lenses and wiring in two draw calls.
-export function floodlights(scene, glows, cones) {
+export function floodlights(scene, glows, cones, view) {
   const hardware = [], optics = [];
   const box = (w,h,d,x,y,z,color,base) => {
     const m = mat(x,y,z);
@@ -108,6 +108,8 @@ export function floodlights(scene, glows, cones) {
       scene.add(light,light.target);
     }
   });
+  view.instances(structure);
+  view.instances(fixtures);
   return (mode, quality) => {
     const night = mode === 'night';
     const strength = night ? 9 : mode === 'day' ? .48 : .95;

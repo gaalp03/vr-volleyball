@@ -32,29 +32,29 @@ export function portrait(p, accent) {
   } else {
     const pupils = [], lids = [];
     for (const s of [-1,1]) {
-      const x = s*31*p.cheek, dark = hair(.55);
-      oval(0xb3a99b,x,24,94.5,14.6,4.8,5.5,0,s*.23,s*.08);
+      const x = s*30.5*p.cheek, dark = hair(.55);
+      oval(0xc7bdb0,x,36.5,83,15.2*p.cheek,14.4,16);
       lids.push(parts.pop());
-      oval(p.iris,x-s,24.5,99.5,5.6,4.85,1.8,0,s*.12);
-      oval(0x151219,x-s,24.5,101,3.6,3.7,.8);
-      oval(0xfff0d7,x-2,26.2,101.6,.95,.95,.6);
+      oval(p.iris,x-s,36.5,98,5.9,5.85,1.5,0,s*.12);
+      oval(0x151219,x-s,36.5,99.3,3.45,3.5,.65);
+      oval(0xfff0d7,x-2,38.3,99.7,.86,.86,.6);
       pupils.push(...parts.splice(-3));
-      line(dark,1.45,[x-s*12,24,99],[x,28,99.5],[x+s*8,28,96.8],[x+s*15,26,92]);
+      line(dark,1.45,[x-s*12,36,99],[x,40.5,99.5],[x+s*8,40,96.8],[x+s*15,38,92]);
       lids.push(parts.pop());
       const lift = p.style==='knot' ? 3 : p.style==='fade' ? -2 : 0;
-      line(dark,2.8,[x-s*17,41,104],[x-s*7,43+lift,104],[x+s*5,45+lift,103],[x+s*15,44+lift,98]);
-      line(dark,1.6,[x+s*11,45+lift,101],[x+s*17,43+lift,97],[x+s*23,39+lift,91]);
+      line(dark,2.6,[x-s*17,49,109],[x-s*7,51+lift,108],[x+s*5,53+lift,106],[x+s*15,52+lift,100]);
+      line(dark,1.6,[x+s*11,53+lift,103],[x+s*17,51+lift,98],[x+s*23,47+lift,91]);
     }
     const eye = pieces => {
       const geometry = mergeGeos(pieces);
-      geometry.translate(0,-24,0);
+      geometry.translate(0,-36.5,0);
       geometry.scale(.00104,.00104,.00104);
       const m = new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.48}));
       group.add(m);
       return m;
     };
     const gaze = eye(pupils), lid = eye(lids);
-    gaze.position.y = lid.position.y = .02496;
+    gaze.position.y = lid.position.y = 36.5*.00104;
     // The eyes acquire the ball before the slower head rotation catches up.
     // Blink during recovery, keeping eyes open through the strike.
     let next = 2.4+random()*2;
@@ -65,6 +65,7 @@ export function portrait(p, accent) {
       if (next<-.15) next=2.6+random()*3;
       lid.scale.y = gaze.scale.y = open;
       gaze.position.set(clamp(yaw,-.45,.45)*.007, lid.position.y-clamp(pitch,-.3,.3)*.005*open,0);
+      return 1-open;
     };
   }
 
@@ -109,12 +110,12 @@ export function portrait(p, accent) {
     for (let i=-12;i<=12;i++) {
       const a=i*.125, x=Math.sin(a), z=Math.cos(a);
       const sweepHeight = sweep ? 14*Math.cos(a+.7) : 0;
-      const start = [x*76, 44+z*43+sweepHeight+random()*5, z*105+4];
+      const start = [x*76, 46+z*43+sweepHeight+random()*7, z*103+4];
       const mid = [x*74, 107+z*18+sweepHeight, z*86];
       const crown = [x*48+(sweep?24:0), 146+z*10+sweepHeight, 12];
       const end = sweep ? [51,140,-33] : [x*24,136,-68];
       line(hair(.7+random()*.85),sweep?10:6,start,mid,crown,end);
-      line(hair(1.36),.8,[start[0],start[1],start[2]+6],[mid[0],mid[1]+6,mid[2]+6],[crown[0],crown[1]+6,crown[2]],end);
+      line(hair(1.12+random()*.72),.58,[start[0],start[1]+1,start[2]+5],[mid[0]+2,mid[1]+5,mid[2]+6],[crown[0],crown[1]+6,crown[2]],end);
     }
     if (!sweep) {
       oval(p.hair,0,95,-65,67,67,53);

@@ -310,7 +310,7 @@ export class Ball {
 
   resetTrail() {
     this.compression = 0;
-    for (const p of this.trailPts) p.copy(this.pos);
+    this.trackingTrail = false;
     this.trailAlpha = 0;
   }
 
@@ -340,7 +340,9 @@ export class Ball {
       this.marker.scale.set(p, p, 1);
     }
 
-    if (this.reduced || !this.mesh.visible) {
+    const minSpeed = this.arcade ? 5.5 : 6;
+    if (this.reduced || !this.mesh.visible || (this.trailAlpha <= .01 && this.vel.lengthSq() <= minSpeed*minSpeed)) {
+      this.trackingTrail = false;
       this.glow.visible = this.trail.visible = false;
       this.trailAlpha = 0;
       return;
@@ -349,6 +351,11 @@ export class Ball {
     // fénycsík: pontok rögzítése ~90 Hz-en, a feje mindig a labdánál
     const speed = this.vel.length();
     const pts = this.trailPts;
+    if (!this.trackingTrail) {
+      for (const p of pts) p.copy(this.pos);
+      this.trackingTrail = true;
+      this.trailTimer = 0;
+    }
     this.trailTimer += dt;
     if (this.trailTimer >= 1 / 90) {
       this.trailTimer = 0;

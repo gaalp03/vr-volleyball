@@ -21,7 +21,7 @@ def pack():
     css = (ROOT / 'src/lobby.css').read_text(encoding='utf-8')
     css = css.replace('../assets/barlow.ttf', data('font/ttf', (ROOT/'assets/barlow.ttf').read_bytes()))
     css = css.replace('../assets/inter.woff2', data('font/woff2', (ROOT/'assets/inter.woff2').read_bytes()))
-    page = page.replace('./assets/beach.png', data('image/png', (ROOT/'assets/beach.png').read_bytes()))
+    page = page.replace('./assets/beach.webp', data('image/webp', (ROOT/'assets/beach.webp').read_bytes()))
     page = page.replace('<link rel="stylesheet" href="./src/lobby.css">', '<style>' + css + '</style>')
     modules = {}
     for folder in ['src', 'vendor/three']:

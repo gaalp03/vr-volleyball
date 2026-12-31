@@ -56,6 +56,11 @@
   check(fx.soft.queue.length>0 && fx.soft.queue.length<=9, 'Bounded foot spray');
   fx.setReduced(true);
   fx.setReduced(oldReduction);
+  fx.update(.016);
+  check(fx.craters.count>0 && fx.craterAlpha[0]===1, 'Visible impact marks');
+  const idle=fx.soft.bb.aPos.version;
+  fx.update(13);
+  check(!fx.craters.count && !fx.craterIdx && idle===fx.soft.bb.aPos.version, 'Expired marks and idle spray');
 
   const menu = g.menu;
   g.showMain();
@@ -96,8 +101,10 @@
   }
   for (const [quality, time] of [['normal','day'],['high','night'],['high','sunset'],['normal','night']]) {
     const w = g.world;
+    const reflection=g.scene.environment;
     w.setQuality(quality);
     w.setTimeOfDay(time);
+    check(g.scene.environment===reflection, 'Reuse the environment target on lighting changes');
     menu.setHover(1,1/60,time==='night');
     check(glass.u.sky.value===g.scene.background, 'Updated menu sky');
     g.renderer.render(g.scene,g.camera);
@@ -106,7 +113,9 @@
     check(w.sun.castShadow === (quality==='high' && time!=='night'), 'Daylight shadows only');
     const front = w.sections.find(s=>s.front);
     check(front.mesh.geometry.index.count>w.spectators[quality].index.count, 'Extra detail in the front seats');
-    check(w.sections.every(s => s.mesh.geometry === s.variants[quality] && s.mesh.count <= 16), 'Spectator batches');
+    check(w.sections.length===4 && w.sections.every(s => s.mesh.geometry===s.variants[quality] &&
+      s.mesh.count <= w.view.batches.get(s.mesh).length && w.view.batches.get(s.mesh).length <= s.capacity &&
+      s.variants.normal.attributes.iPar===s.variants.high.attributes.iPar), 'Spectator batches');
     check(g.renderer.info.render.triangles > 0, 'Empty scene');
     check(body.skeleton.boneMatrices.every(Number.isFinite), 'Non-finite opponent pose');
     check(g.renderer.info.programs.every(p => p.diagnostics?.runnable !== false), 'Shader compile error');

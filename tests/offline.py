@@ -30,6 +30,7 @@ def run(path):
         page.evaluate("document.fonts.ready")
         assert page.evaluate("document.fonts.check('620 36px Inter') && document.fonts.check('64px Barlow')")
         assert all(page.evaluate("window.__game.audio.samples")), "Bundled audio decode failed"
+        assert page.evaluate("document.getElementById('key-art').naturalWidth>0"), "Bundled cover decode failed"
         assert page.evaluate("window.__game.serveStage === 'toss'")
         page.evaluate("window.__game.pause()")
         assert page.evaluate("window.__game.phase === 'paused'")

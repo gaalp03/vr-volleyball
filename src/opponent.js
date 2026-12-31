@@ -12,6 +12,7 @@ const lerpAngle = (a, b, t) => a + (b - a) * t;
 const _v = new THREE.Vector3();
 const _lv = new THREE.Vector2();
 const _look = new THREE.Vector3();
+const toLocal = new THREE.Matrix4();
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const H = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -438,9 +439,12 @@ export class Opponent {
       const br = Math.sin(this.animT * 2.2) * 0.012;
       hands[0].y += br; hands[1].y += br;
     }
-    this.root.updateMatrixWorld();
     const A = this.athlete;
     if (ballPos) {
+      // The new pose is still being solved. Only the root is needed to
+      // transform the predicted contact and the current ball position.
+      this.root.updateWorldMatrix(true,false);
+      toLocal.copy(this.root.matrixWorld).invert();
       // Anticipate contact in the final part of the swing. Following only
       // the current position leaves a smoothed hand behind a fast ball.
       _look.copy(ballPos);
@@ -448,7 +452,7 @@ export class Opponent {
         const left = this.plan.t-this.plan.elapsed;
         _look.lerp(this.plan.contact, smooth(.18,.05,left));
       }
-      const bl = this.root.worldToLocal(_look);
+      const bl = _look.applyMatrix4(toLocal);
       const dist = bl.distanceTo(A.shoulderC);
       const w = smooth(1.6, 0.55, dist);
       if (w > 0 && (key === 'bump' || key === 'set' || key === 'spikeCock' || key === 'hold')) {
@@ -468,8 +472,8 @@ export class Opponent {
     // helyi sebesség a futó animációhoz
     const cf = Math.cos(this.facing), sf = Math.sin(this.facing);
     _lv.set(this.vel.x * cf - this.vel.y * sf, this.vel.x * sf + this.vel.y * cf);
-    const look = ballPos ? this.root.worldToLocal(_v.copy(ballPos)) : null;
-    A.update(dt, { move: _lv, jump: this.jump, crouch, lean, hands, look, armsBusy: P0.busy, handRate: t >= 0 || spikeTime!==null || key==='bump' || key==='set' ? 34 : key === 'spikeHit' ? 30 : 16, armPole: P0.pole });
+    const look = ballPos ? _v.copy(ballPos).applyMatrix4(toLocal) : null;
+    A.update(dt, { reaction:key, move: _lv, jump: this.jump, crouch, lean, hands, look, armsBusy: P0.busy, handRate: t >= 0 || spikeTime!==null || key==='bump' || key==='set' ? 34 : key === 'spikeHit' ? 30 : 16, armPole: P0.pole });
     for (let i = 0; i < 2; i++) {
       const foot = A.ankles[i], spot = this.contacts[i];
       spot.position.set(foot.x, .006 - this.root.position.y, foot.z + .064);

@@ -115,6 +115,7 @@ node tests/daily.mjs
 node tests/serves.mjs
 node tests/blocks.mjs
 node tests/athletes.mjs
+node tests/visibility.mjs
 python3 tests/smoke.py
 python3 tools/standalone.py Beach-Cup.html
 python3 tests/offline.py Beach-Cup.html
@@ -126,6 +127,23 @@ python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 - The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, rival changes, venue selection, ball compression, trails, reduced effects and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
 - The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float, blocking with both controllers, hand tracking, two-pinch pause in Block Lab, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day` or `?q=high&time=night`.
+
+### Rendering measurements
+
+Run `python3 tests/render_budget.py /tmp/beach-views` to capture six JPEGs and `draws.json`. The test uses a single 520 × 520 camera with a 90° field of view, a 128 px sky cubemap, daylight and a full court against Kai at Basalt Cove. It counts triangles and calls submitted to Three.js, including the High preset’s shadow pass. The baseline uses the same script against commit `2724e80`.
+
+| Preset | View | Baseline triangles | Current triangles | Reduction | Draw calls before → after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Performance | Net | 169,104 | 77,292 | 54.3% | 60 → 57 |
+| Performance | Stands | 175,082 | 76,472 | 56.3% | 39 → 31 |
+| Performance | Behind player | 130,832 | 29,472 | 77.5% | 32 → 29 |
+| High | Net | 279,368 | 160,690 | 42.5% | 81 → 78 |
+| High | Stands | 291,922 | 166,682 | 42.9% | 60 → 52 |
+| High | Behind player | 232,932 | 109,800 | 52.9% | 53 → 50 |
+
+The Performance scene’s geometry arrays went from 8,839,388 to 4,301,744 bytes. This counts distinct arrays attached to scene objects, including indices and instance attributes. Textures, alternate geometry, culling data and driver allocations are outside this measurement. Frame rate and total memory use require separate device measurements.
+
+`tests/visibility.mjs` covers the union of both eyes, triangle edges crossing the view boundary, stable buffers when visibility stays constant and offscreen shadow casters. The near opponent uses 23,020 skin triangles and the distant version uses 6,400. Both use the same positions, skin weights and bones. Two switching distances keep small head movements from repeatedly changing detail.
 
 ### Quest validation
 
@@ -143,6 +161,7 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/blocks.js` models raised hands and runs Block Lab. `src/arms.js` fits the player’s sleeves to tracked wrists. `src/net.js` animates the mesh and tape around the impact point.
 - `src/endgames.js` defines the three pressure scenarios, match-point logic and landing chart.
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.
+- `src/visibility.js` selects visible scenery and seats for both eyes.
 - `src/world.js`, `sky.js`, `glow.js`, `ball.js`, `fx.js` and `audio.js` create the arena and feedback.
 - `src/config.js`, `ui.js`, `timing.js` and `lobby.css` provide settings, menus, measurements and the launcher.
 - `src/glass.js` draws the panel and control lenses together using the court’s existing sky cubemap. The shader approximates refraction with that map. The scene behind the panel shows through alpha blending. Hover changes per-button attributes without uploading the text canvas again.

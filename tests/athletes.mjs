@@ -55,3 +55,42 @@ assert.equal(shapes.size,TOUR.length);
 player.wear(TOUR[0]);
 assert.deepEqual(geo.attributes.position.array, original);
 console.log(TOUR.length,'distinct face shapes and',frames,'shuffle and jump frames passed');
+
+const rig=player.rig;
+for(const quality of ['normal','high']) {
+  const near=quality==='normal' ? 3 : 4.5;
+  rig.detail(9**2,quality);
+  const low=rig.body.geometry;
+  assert.ok(low.index.count < geo.index.count/3);
+  assert.ok(low.index.array.every(i=>i<geo.attributes.position.count));
+  for (const [name,attr] of Object.entries(geo.attributes)) assert.equal(low.attributes[name],attr);
+  rig.detail((near+.25)**2,quality);
+  assert.equal(rig.body.geometry,low);
+  rig.detail((near-.1)**2,quality);
+  assert.equal(rig.body.geometry,geo);
+  rig.detail((near+.25)**2,quality);
+  assert.equal(rig.body.geometry,geo);
+  rig.detail((near+.6)**2,quality);
+  assert.equal(rig.body.geometry,low);
+}
+console.log('Shared skinned vertex data and stable distance transitions passed');
+
+const pos=geo.attributes.position;
+const idleVersion=pos.version;
+rig.react(.1,.9,'cheer');
+assert.equal(pos.version,idleVersion,'no distant expression uploads');
+rig.detail(1,'normal');
+pos.clearUpdateRanges();
+rig.react(.1,0,'cheer');
+const happy=pos.array.slice();
+assert.notDeepEqual(happy,original);
+assert.equal(pos.updateRanges.length,1);
+assert.ok(pos.updateRanges[0].count < pos.array.length/6);
+assert.deepEqual(happy.slice(rig.neutral.length),original.slice(rig.neutral.length));
+rig.react(.1,0,'sad');
+assert.notDeepEqual(pos.array,happy);
+rig.react(.1,1,'ready');
+assert.notDeepEqual(pos.array,original);
+rig.react(.1,0,'ready');
+assert.deepEqual(pos.array,original);
+console.log('Blink and reaction poses update the face only and return to neutral');

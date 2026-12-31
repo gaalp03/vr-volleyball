@@ -149,6 +149,7 @@ export class Billboards {
   commit(count = this.count) {
     this.count = count;
     this.geometry.instanceCount = count;
+    if (count === 0) return;
     for (const a of [this.aPos, this.aCol, this.aPar]) {
       a.clearUpdateRanges();
       a.addUpdateRange(0, count * a.itemSize);

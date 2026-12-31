@@ -37,7 +37,9 @@ export class HandRig {
       return bone;
     });
     const mesh = new THREE.SkinnedMesh(geometry, material);
-    mesh.frustumCulled = false;
+    // A conservative wrist-local bound covers the full range of tracked
+    // finger curls and grip poses without evaluating the skin on the CPU.
+    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,0,-.065),.32);
     mesh.castShadow = mesh.receiveShadow = true;
     this.root.add(mesh);
     mesh.bind(new THREE.Skeleton(this.bones));

@@ -790,11 +790,17 @@ export class Scoreboard {
 
   update(dt) { this.screenMat.uniforms.uTime.value += dt; }
 
+  matches(next) {
+    for (const key in next) if (next[key] !== this.state[key]) return false;
+    for (const key in this.state) if (!(key in next)) return false;
+    return true;
+  }
+
   set(state) {
+    // Only primitive fields reach the board. Skip serializing text and
+    // allocating a cache key for every frame of an unchanged rally.
+    if (this.state && this.matches(state)) return;
     this.state = state;
-    const key = JSON.stringify(state);
-    if (key === this._key) return;
-    this._key = key;
     const g = this.ctx;
     const W = 1024, H = 400;
     g.fillStyle = '#000000';

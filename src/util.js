@@ -105,39 +105,54 @@ export function glowTexture(size = 128, stops = [[0, 'rgba(255,255,255,1)'], [0.
   }, { srgb: false, anisotropy: 1 });
 }
 
-/**
- * Geometriák összefűzése egybe (egy rajzolási hívás). Minden geometriát nem-indexeltté alakít,
- * a hiányzó uv/színt kitölti. opts.color: [r,g,b] az adott darab színe (vertex color).
- */
+// Merge into one draw while preserving shared vertices. Transform directly
+// into the output buffers, since many pieces reuse the same source geometry.
 export function mergeGeos(parts) {
-  const geos = parts.map((p) => {
-    const src = p.geo || p;
-    let g = src.index ? src.toNonIndexed() : src.clone();
-    if (p.matrix) g.applyMatrix4(p.matrix);
-    if (!g.attributes.normal) g.computeVertexNormals();
-    return { g, color: p.color, emissive: p.emissive || 0 };
-  });
-  let n = 0;
-  for (const { g } of geos) n += g.attributes.position.count;
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), col = new Float32Array(n * 3);
-  let o = 0;
-  const c = new THREE.Color();
-  for (const { g, color } of geos) {
-    const cnt = g.attributes.position.count;
-    pos.set(g.attributes.position.array, o * 3);
-    nor.set(g.attributes.normal.array, o * 3);
-    if (g.attributes.uv) uv.set(g.attributes.uv.array, o * 2);
-    if (g.attributes.color && color === undefined) {
-      const a = g.attributes.color;
-      for (let i = 0; i < cnt; i++) { col[(o + i) * 3] = a.getX(i); col[(o + i) * 3 + 1] = a.getY(i); col[(o + i) * 3 + 2] = a.getZ(i); }
-    } else {
-      if (color === undefined) c.setRGB(1, 1, 1); else if (typeof color === 'number') c.setHex(color); else c.copy(color);
-      for (let i = 0; i < cnt; i++) { col[(o + i) * 3] = c.r; col[(o + i) * 3 + 1] = c.g; col[(o + i) * 3 + 2] = c.b; }
+  let n=0, elements=0;
+  for (const part of parts) {
+    const g=part.geo || part;
+    n+=g.attributes.position.count;
+    elements+=g.index ? g.index.count : g.attributes.position.count;
+  }
+  const pos = new Float32Array(n*3), nor = new Float32Array(n*3);
+  const uv = new Float32Array(n*2), col = new Float32Array(n*3);
+  const index = n>65535 ? new Uint32Array(elements) : new Uint16Array(elements);
+  const v=new THREE.Vector3(), normalMatrix=new THREE.Matrix3(), tint=new THREE.Color();
+  let start=0, element=0;
+  for (const part of parts) {
+    let g=part.geo || part;
+    if (!g.attributes.normal) {
+      g=g.clone();
+      g.computeVertexNormals();
     }
-    o += cnt;
-    g.dispose();
+    const {position,normal,uv:tex,color} = g.attributes;
+    if (part.matrix) normalMatrix.getNormalMatrix(part.matrix);
+    if (part.color===undefined) tint.setRGB(1,1,1);
+    else tint.set(part.color);
+    for(let i=0;i<position.count;i++) {
+      const k=start+i;
+      v.fromBufferAttribute(position,i);
+      if (part.matrix) v.applyMatrix4(part.matrix);
+      v.toArray(pos,k*3);
+      v.fromBufferAttribute(normal,i);
+      if (part.matrix) v.applyNormalMatrix(normalMatrix);
+      v.toArray(nor,k*3);
+      if (tex) {
+        uv[k*2]=tex.getX(i);
+        uv[k*2+1]=tex.getY(i);
+      }
+      if (color && part.color===undefined) v.fromBufferAttribute(color,i).toArray(col,k*3);
+      else tint.toArray(col,k*3);
+    }
+    if (g.index) {
+      for (let i=0;i<g.index.count;i++) index[element++]=start+g.index.getX(i);
+    } else {
+      for (let i=0;i<position.count;i++) index[element++]=start+i;
+    }
+    start+=position.count;
   }
   const out = new THREE.BufferGeometry();
+  out.setIndex(new THREE.BufferAttribute(index,1));
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));

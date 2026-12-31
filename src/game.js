@@ -1772,7 +1772,12 @@ export class Game {
         this.blockGuide.material.opacity = lab.stage==='set' ? 1-THREE.MathUtils.smoothstep(lab.timer,.62,.97) : 1;
       }
     }
-    if (this.ai.root.visible && this.phase !== 'paused') this.ai.update(gdt, this.ball.pos);
+    if (this.ai.root.visible) {
+      if (this.phase !== 'paused') this.ai.update(gdt, this.ball.pos);
+      const dx = this.ai.root.position.x - this.input.head.x;
+      const dz = this.ai.root.position.z - this.input.head.z;
+      this.ai.athlete.rig.detail(dx*dx + dz*dz, this.world.quality);
+    }
     this.fx?.footprints.update(gdt, this.isPlaying(), this.input, this.ai);
     // biztonsági háló: ha valahogy kiesik a labda
     if (this.ball.pos.y < -2 || this.ball.pos.length() > 80) {

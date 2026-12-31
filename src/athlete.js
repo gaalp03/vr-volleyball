@@ -184,7 +184,8 @@ export class Athlete {
     }
     this.headYaw += (yaw - this.headYaw) * k;
     this.headPitch += (pitch - this.headPitch) * k;
-    this.face.focus?.(dt,yaw-this.headYaw,pitch-this.headPitch,s.armsBusy);
+    const blink = this.face.focus?.(dt,yaw-this.headYaw,pitch-this.headPitch,s.armsBusy) ?? 0;
+    this.rig.react(dt,blink,s.reaction);
     this.head.position.copy(hc);
     this.head.rotation.set(this.headPitch + lean * 0.18, this.headYaw, -.7*shift - this.twist*.1, 'YXZ');
     this.rig.align(0, hc, this.head.quaternion, 1.04);

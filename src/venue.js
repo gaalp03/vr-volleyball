@@ -124,7 +124,10 @@ function cove(add) {
   const shade = granite.clone();
   function formation(x,z,h,w,arch=false) {
     const pos=[],uv=[],rgb=[],idx=[];
-    const sides=arch?18:22, rows=arch?34:16;
+    // Preserve the sea arch silhouette. Low rocks on the horizon cover
+    // far fewer pixels than the tall, nearer cliffs.
+    const sides=arch ? 18 : w<4.2 ? 12 : 19;
+    const rows=arch ? 34 : h<6 ? 9 : 14;
     const seed=R()*48, lean=R()-.5;
     for(let j=0;j<=rows;j++) {
       const t=j/rows, a=Math.PI*t;

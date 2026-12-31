@@ -147,9 +147,12 @@ export class Sky {
     this.material.uniforms.uNight.value = night ? 1 : 0;
     this.material.uniforms.uDay.value = mode === 'day' ? 1 : 0;
     if (!this.cubeRT || this.cubeRT.width !== this.size) {
-      if (this.cubeRT) this.cubeRT.dispose();
+      this.cubeRT?.dispose();
+      this.envRT?.dispose();
+      this.envRT = null;
       this.cubeRT = new THREE.WebGLCubeRenderTarget(this.size, {
         type: THREE.HalfFloatType,
+        depthBuffer: false,
         generateMipmaps: false,
         minFilter: THREE.LinearFilter,
         magFilter: THREE.LinearFilter,
@@ -160,8 +163,7 @@ export class Sky {
     r.xr.enabled = false; // XR közben is biztonságosan lehessen újrasütni
     const tm = r.toneMapping;
     this.cubeCam.update(r, this.scene);
-    if (this.envRT) this.envRT.dispose();
-    this.envRT = this.pmrem.fromCubemap(this.cubeRT.texture);
+    this.envRT = this.pmrem.fromCubemap(this.cubeRT.texture, this.envRT);
     r.toneMapping = tm;
     r.xr.enabled = xrWas;
     return { background: this.cubeRT.texture, environment: this.envRT.texture };

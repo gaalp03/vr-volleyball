@@ -25,6 +25,12 @@ def run(runtime):
           // Exercise the skinned mesh shader once per input mode. Keep
           // processing input every frame even on a software renderer.
           g.drawn = new Set();
+          const prepare=g.world.view.prepare.bind(g.world.view);
+          g.stereoPasses=0;
+          g.world.view.prepare=camera=>{
+            if (camera.isArrayCamera && camera.cameras.length===2) g.stereoPasses++;
+            prepare(camera);
+          };
           g.renderer.render = (...args) => {
             if (!g.xr || !g.input.hands.every(h=>h.active)) return;
             const mode = g.input.hands[0].isHand ? 'hands' : 'controllers';
@@ -83,6 +89,7 @@ def run(runtime):
         page.evaluate("device.primaryInputMode='hand'")
         page.wait_for_function('g.input.hands.every(h=>h.isHand && h.active)')
         page.wait_for_function("g.drawn.has('hands')")
+        assert page.evaluate('g.stereoPasses>=2'), 'Visibility must use both eyes in each input mode'
         assert page.evaluate('''g.input.hands.every(h=>h.handRig.tracked && h.glove.visible &&
           h.sleeve.visible && h.sleeve.geometry.attributes.position.array.every(Number.isFinite) &&
           h.palm.distanceTo(h.wrist)>.025 && h.palm.distanceTo(h.wrist)<.11 &&

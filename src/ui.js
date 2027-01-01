@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { BALL_R, LINE_WIDTH } from './config.js';
 import { BLOCK_COUNT } from './blocks.js';
+import { SPIKE_COURT, SPIKE_COUNT, ZONE_RADIUS, ZONE_Z, laneX, timing } from './spikes.js';
 import { Glass } from './glass.js';
 
 const FONT = 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif';
@@ -412,13 +413,17 @@ function drawReport(g, report, offset) {
 }
 
 function drawDrillGuide(g, page, offset) {
-  const block = page.id==='block';
+  const block = page.id==='block', spike = page.id==='spike';
   g.save();
   g.translate(0,offset);
   box(g,64,302,896,357,'#06162b94',36,'#c7e9ff41');
-  type(g,block ? 'Eight attacks' : 'First touch',101,355,textFace(40,650),white,360);
-  type(g,`Best   ${page.drillBest} / ${block ? BLOCK_COUNT*50 : 500}`,922,355,textFace(36),ice,381,'right');
-  const scores = block ? [
+  type(g,spike ? 'Nine sets' : block ? 'Eight attacks' : 'First touch',101,355,textFace(40,650),white,360);
+  type(g,`Best   ${page.drillBest} / ${spike ? SPIKE_COUNT*50 : block ? BLOCK_COUNT*50 : 500}`,922,355,textFace(36),ice,381,'right');
+  const scores = spike ? [
+    [50,mint,'Target','Land in the turquoise circle'],
+    [30,ice,'In','Land in the far court'],
+    [10,'#ffde90','Strike','Hit it with one hand'],
+  ] : block ? [
     [50,mint,'Stuff','Land the block in their court'],
     [30,ice,'Over','Send the ball back over the net'],
     [10,'#ffde90','Touch','Meet the ball above the tape'],
@@ -434,6 +439,65 @@ function drawDrillGuide(g, page, offset) {
     type(g,label,210,y,textFace(36,650),color,156);
     type(g,tip,382,y,textFace(33),white,542);
   }
+  g.restore();
+}
+
+// Plan view of the selected landing. Distances use the same scale on both
+// axes so the target circles match the scoring radius on the sand.
+function drawSpikeReview(g,{lab,index},offset) {
+  const {lane,shot,points,x,z} = lab.records[index];
+  const tint = points===50 ? mint : points===30 ? ice : points ? gold : coral;
+  g.save();
+  g.translate(0,offset);
+  box(g,64,234,896,493,'#06172cc4',38,'#b7dfff44');
+  const scale=77, cx=337, net=576;
+  const w=SPIKE_COURT.w*scale, depth=SPIKE_COURT.d*scale;
+  const dot=(x,y,r,color,edge)=>{
+    g.beginPath();
+    g.arc(x,y,r,0,Math.PI*2);
+    g.fillStyle=color;
+    g.fill();
+    if (edge) { g.strokeStyle=edge; g.lineWidth=4; g.stroke(); }
+  };
+  g.fillStyle='#775b47';
+  g.fillRect(cx-w/2,net-depth,w,depth);
+  g.fillStyle='#433e3c';
+  g.fillRect(cx-w/2,net,w,105);
+  g.strokeStyle='#fff5dc';
+  g.lineWidth=4;
+  g.strokeRect(cx-w/2,net-depth,w,depth);
+  for (const l of [-1,0,1]) {
+    const active=l===lane;
+    dot(cx+laneX(l)*scale,net+ZONE_Z*scale,ZONE_RADIUS*scale,
+      active ? '#115659' : '#ffffff11',active ? mint : '#ffffff52');
+  }
+  g.fillStyle='#cbe9ff';
+  g.fillRect(cx-w/2-9,net-4,w+18,8);
+  const markX=THREE.MathUtils.clamp(cx+x*scale,96,577);
+  const markY=THREE.MathUtils.clamp(net+z*scale,253,694);
+  if (shot) {
+    const sx=cx+shot.x*scale, sy=net+shot.z*scale;
+    g.beginPath();
+    g.moveTo(sx,sy);
+    g.lineTo(markX,markY);
+    g.strokeStyle='#ffffffba';
+    g.lineWidth=5;
+    g.setLineDash([9,11]);
+    g.stroke();
+    g.setLineDash([]);
+    dot(sx,sy,8,ice,navy);
+  }
+  dot(markX,markY,15,tint,navy);
+  dot(markX,markY,5,navy);
+  type(g,'Strike '+(index+1),630,303,textFace(36),white,275);
+  type(g,points ? '+'+points+' pts' : 'Miss',630,373,textFace(60,710),tint,292);
+  type(g,shot ? shot.speed+' km/h' : 'No contact',630,463,textFace(43,660),white,296);
+  type(g,shot ? timing(shot.ms) : 'Try again',630,529,textFace(36),ice,287);
+  box(g,623,581,299,84,'#ffffff14',28);
+  type(g,'Peak  '+lab.peak+' km/h',772,623,textFace(32,640),white,273,'center');
+  drawReceives(g,lab.records.map(r=>r.points),751);
+  const width=896/lab.records.length;
+  box(g,76+index*width,837,width-24,7,white,4);
   g.restore();
 }
 
@@ -658,7 +722,7 @@ export class MenuPanel {
     if (page.stats) this.top += 200;
     if (page.id === 'review') this.top = 668;
     if (page.chart || page.detail) this.top = 808;
-    if (page.report) this.top = 876;
+    if (page.report || page.spike) this.top = 876;
     if (page.practice) this.top = 786;
     if (page.id==='hand-start') this.top = 705;
     if (page.drillBest!==undefined) this.top = 699;
@@ -688,6 +752,7 @@ export class MenuPanel {
     if (page.drillBest!==undefined) drawDrillGuide(g,page,offset);
     if (page.history) drawReceives(g,page.history,this.top-116);
     if (page.report) drawReport(g,page.report,offset);
+    if (page.spike) drawSpikeReview(g,page.spike,offset);
     if (page.practice || page.id==='hand-start') drawHandPractice(g,page.practice,offset);
     this.items.forEach((it, i) => {
       const y = this.top + i * this.rowH;

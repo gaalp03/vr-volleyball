@@ -15,6 +15,19 @@ const MIX = ['float','slice','topspin','float','topspin','slice','float','slice'
 const LANES = [0,-.8,.7,.42,-.57,.82,-.46,.12,-.75,.58];
 const DEPTHS = [0,.16,.35,-.65,.42,-.2,.7,-.74,.35,-.55];
 
+// Quick Match can aim the free flight through a forearm-height point
+// in front of the receiver. Preserve the chosen side and a little depth
+// variation. The ball continues under gravity after this point.
+export function inReachTarget(player, height, desired, court) {
+  const x = .32*Math.tanh((desired.x-player.x)*1.6);
+  const ahead = .41-.06*Math.tanh(desired.z-player.z);
+  return new THREE.Vector3(
+    clamp(player.x+x,-court.w/2+.24,court.w/2-.24),
+    height,
+    clamp(player.z-ahead,.44,court.d-.48)
+  );
+}
+
 export function serveFlight(from, target, type, direction, duration, net) {
   const profile = SERVES[type];
   const spin = new THREE.Vector3(profile.spin,direction*profile.side,0);

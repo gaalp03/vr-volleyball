@@ -51,6 +51,15 @@ export function restrictStep(position, delta, min, max) {
   return Math.max(delta, Math.min(0, min - position));
 }
 
+// A hitter can keep the guide hand raised while the other accelerates
+// toward the net. Only combine the palms when neither swing dominates.
+export function isOverheadSet(a,b,eyeHeight) {
+  if (Math.min(a.palm.y,b.palm.y)<=eyeHeight-.08 || a.palm.distanceToSquared(b.palm)>=.45**2) return false;
+  const forward=-Math.min(a.vel.z,b.vel.z);
+  const difference=Math.abs(a.vel.z-b.vel.z);
+  return forward<1 || difference<=Math.max(.8,forward*.55);
+}
+
 export class PlayerInput {
   constructor(renderer, scene, camera, rig) {
     this.renderer = renderer;
@@ -312,9 +321,7 @@ export class PlayerInput {
         else n.normalize();
         if (n.y < 0) n.negate();
         this.platform.active = true;
-      } else if (sep < 0.45 && a.palm.y > this.head.y - 0.08 && b.palm.y > this.head.y - 0.08) {
-        this.setPose = true;
-      }
+      } else this.setPose = isOverheadSet(a,b,this.head.y);
     }
 
     // Color feedback lives on the wristband so the skin stays naturally lit.

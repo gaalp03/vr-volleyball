@@ -6,6 +6,7 @@ import { FrameTiming } from './timing.js';
 import { HandPractice } from './gestures.js';
 import { ReceiveLab, SERVES, captureServe, gradePass, sameCourt } from './serves.js';
 import { BlockLab, BLOCK_COUNT, makeBlockGuide, blockReady, blockContact, deflectBlock } from './blocks.js';
+import { SpikeLab, SpikeGuide, SPIKE_COUNT, SPIKE_COURT, SPIKE_START, laneName } from './spikes.js';
 import { MatchReport } from './report.js';
 import { Coach } from './coach.js';
 import { ServeParty, targetSequence, utcDay, dailyRecord, finishDaily, drillState } from './drills.js';
@@ -80,15 +81,20 @@ export class Game {
 
   get rival() { return TOUR[this.stage]; }
   get opponent() {
+    if (this.mode==='spike') return TOUR[1];
     if (this.mode==='block') return TOUR[3];
     return this.mode==='receive' ? this.receive.replay?.rival : this.endgame?.opponent ?? this.rival;
   }
   get difficulty() {
+    if (this.mode==='spike') return 'easy';
     if (this.mode==='block') return this.block.guided ? 'easy' : 'hard';
     if (this.mode==='receive') return this.receive.difficulty;
     if (this.mode === 'coach') return 'easy';
     if (this.mode === 'challenge' && this.series === 'daily') return 'normal';
     return this.opponent?.difficulty ?? this.settings.difficulty;
+  }
+  get closeReturns() {
+    return this.settings.returns==='auto' ? this.input.handsOnly : this.settings.returns==='reach';
   }
   get targetPoints() { return this.endgame ? 11 : this.rival?.points ?? this.settings.points; }
   get opponentName() { return this.opponent?.name || 'CPU'; }
@@ -98,6 +104,7 @@ export class Game {
 
   // ---------------------------------------------------------------- pálya
   courtDims() {
+    if (this.mode==='spike') return {...SPIKE_COURT,netH:this.spike.top};
     if (this.mode==='block') return {w:3.5,d:3,netH:this.block.top};
     const s = this.settings;
     if (s.courtMode === 'full') return { ...FULL_COURT, netH: NET_HEIGHTS[s.net].h };
@@ -124,7 +131,7 @@ export class Game {
     // eredményjelző a túloldalon, a távolsághoz méretezve
     const sc = clamp((c.d * 1.5 + 0.9) / 4.2, 0.85, 3.2);
     // Clear the top tape from the starting position even on a full court.
-    const eye = this.mode==='block' ? this.block.top : 1.58;
+    const eye = this.mode==='spike' ? this.spike.eye : this.mode==='block' ? this.block.top : 1.58;
     const skyline = eye + (c.netH + 0.04 - eye) * (c.d * 1.5 + 0.9) / (c.d * 0.5);
     const distance = c.d * 1.5 + 0.9;
     this.scoreboard.place(-distance * 0.5, skyline + 0.56 * sc, -c.d - 0.9, sc * 0.79);
@@ -134,6 +141,13 @@ export class Game {
     if (this.mode==='block') {
       this.toast.mesh.position.set(0,eye+.20,-.68);
       this.toast.size = .7;
+    }
+    if (this.mode==='spike') {
+      // Leave the striking hand and the contact ring unobstructed.
+      this.scoreboard.place(-this.spike.sign*2.15,eye+.65,-c.d-.9,sc*.73);
+      this.scoreboard.mesh.rotation.y=this.spike.sign*Math.atan(.34);
+      this.toast.mesh.position.set(0,eye+.07,-.65);
+      this.toast.size = .93;
     }
     // labdagép
     this.machine.position.set(0, 0, -c.d + 0.15);
@@ -149,7 +163,10 @@ export class Game {
     this.showMain();
   }
 
-  playerSpot() { return new THREE.Vector3(0, 0, this.mode==='block' ? .83 : this.court.d * .5); }
+  playerSpot() {
+    const z = this.mode==='spike' ? SPIKE_START : this.mode==='block' ? .83 : this.court.d*.5;
+    return new THREE.Vector3(0,0,z);
+  }
 
   playerPos() {
     const h = this.input.head;
@@ -268,14 +285,15 @@ export class Game {
 
   showMain() {
     this.fx?.footprints.clear();
-    const leavingBlock = this.mode==='block';
+    const leavingNet = this.mode==='block' || this.mode==='spike';
+    if (this.spikeGuide) this.spikeGuide.visible=false;
     if (this.blockGuide) this.blockGuide.visible=false;
-    if (this.rival || this.endgame || this.mode==='receive' || leavingBlock) {
+    if (this.rival || this.endgame || this.mode==='receive' || leavingNet) {
       this.mode = 'menu';
       this.endgame = null;
       this.stage = null;
       this.applyCourt();
-      if (leavingBlock) this.recenter();
+      if (leavingNet) this.recenter();
     }
     this.mode = 'menu';
     this.phase = 'menu';
@@ -317,7 +335,7 @@ export class Game {
       subtitle: tip,
       items: [
         { label: 'Beach Tour', note: `${this.tour.stars} / ${TOUR.length * 3} stars`, primary: true, action: () => this.showTour() },
-        { label: 'Quick Match', note: `${this.diff.label}  •  ${this.settings.points} pts`, action: () => this.startMatch() },
+        { label: 'Quick Match', note: `${this.diff.label}  •  ${this.closeReturns ? 'In reach' : this.settings.points+' pts'}`, action: () => this.startMatch() },
         { label: 'Daily Targets', note: `${dailyRecord().best} / 500`, action: () => this.showDaily() },
         { label: 'Serve Party', note: '2–4 players', action: () => this.showParty() },
         { label: 'Practice', note: 'Drills & endgames', action: () => this.showPractice() },
@@ -340,6 +358,7 @@ export class Game {
         { label: 'Guided Warm-up', primary: true, action: () => this.coach.show() },
         { label: 'Hand Tracking', action: () => this.showHandPractice() },
         { label: 'Serve Lab', action: () => this.showReceive() },
+        { label: 'Spike Lab', action: () => this.showSpikeLab() },
         { label: 'Block Lab', action: () => this.showBlockLab() },
         { label: 'Pressure Play', action: () => this.showPressure() },
         { label: 'Serve Challenge', action: () => this.startChallenge() },
@@ -347,7 +366,7 @@ export class Game {
         { label: 'Keep It Up', action: () => this.startKeepup() },
         { label: 'Back', action: () => this.showMain() },
       ],
-      footer: 'Block Lab • Read the attacker and defend the net',
+      footer: 'Spike Lab • Attack nine sets without jumping',
     });
   }
 
@@ -362,6 +381,60 @@ export class Game {
         {label:'Back',action:()=>fromHelp ? this.showHelp() : this.showPractice()},
       ],
       footer:'Hold both pinches to pause. Keep holding to recenter.',
+    });
+  }
+
+  showSpikeLab(side=this.settings.serveSide==='Left' ? 'Left' : 'Right') {
+    this.openPage({
+      id:'spike', title:'Spike Lab', drillBest:this.best.spike,
+      subtitle:'Stay in place. Let your partner set the ball.\nStrike with one hand as the ball enters the ring.',
+      items:[
+        {label:'Start Session',primary:true,action:()=>this.startSpike(side)},
+        {label:'Hitting side',value:side,action:()=>this.showSpikeLab(side==='Right' ? 'Left' : 'Right')},
+        {label:'Back',action:()=>this.showPractice()},
+      ],
+      footer:'Aim for the turquoise circle. Keep both feet on the sand.',
+    });
+  }
+
+  startSpike(side) {
+    this.stage=this.endgame=null;
+    this.spike=new SpikeLab(this.input.head.y,side);
+    this.beginMode('spike');
+    this.ai.setVisible(true);
+    this.machine.visible=false;
+    if (!this.spikeGuide) {
+      this.spikeGuide=new SpikeGuide();
+      this.scene.add(this.spikeGuide);
+    }
+    this.spike.prepare(this);
+  }
+
+  finishSpike() {
+    this.phase='over';
+    this.spikeGuide.visible=false;
+    const lab=this.spike;
+    lab.record=lab.score>this.best.spike;
+    if (lab.record) {
+      this.best.spike=lab.score;
+      saveBest(this.best);
+    }
+    this.reviewSpike(SPIKE_COUNT-1);
+  }
+
+  reviewSpike(index) {
+    const lab=this.spike, result=lab.records[index];
+    this.openPage({
+      id:'spikeResult',title:lab.record ? 'New personal best' : 'Spike Lab',
+      subtitle:`${lab.score} / ${SPIKE_COUNT*50} points   •   ${lab.hits} targets   •   ${lab.inBounds} in bounds`,
+      spike:{lab,index},
+      items:[
+        {label:'Review strike',value:`${index+1} of ${SPIKE_COUNT}   •   ${laneName(result.lane)}`,
+          action:(dir=1)=>this.reviewSpike((index+SPIKE_COUNT+dir)%SPIKE_COUNT)},
+        {label:'Play Again',primary:true,action:()=>this.restartMode()},
+        {label:'Main Menu',action:()=>this.showMain()},
+      ],
+      footer:result.tip,
     });
   }
 
@@ -674,6 +747,10 @@ export class Game {
     const preset = (label, key, list) => choose(label, key, Object.keys(list), id => list[id].label);
     const rules = [
       preset('Difficulty', 'difficulty', DIFFICULTIES),
+      choose('Quick Match returns','returns',['auto','reach','court'],id=>({
+        auto:this.input.handsOnly ? 'Auto · In reach' : 'Auto · Open court',
+        reach:'In reach',court:'Open court',
+      })[id]),
       ...(s.courtMode === 'full' ? [] : [
         choose('Room size', 'court', Object.keys(COURT_PRESETS), id => {
           if (id !== 'auto') return COURT_PRESETS[id].label;
@@ -901,6 +978,7 @@ export class Game {
 
   restartMode() {
     if (this.mode === 'challenge') this.startChallenge(this.series);
+    else if (this.mode === 'spike') this.startSpike(this.spike.side);
     else if (this.mode === 'block') this.startBlock(this.block.guided);
     else if (this.mode === 'receive') this.startReceive(this.receive.type,this.receive.replay);
     else if (this.mode === 'coach') this.coach.start();
@@ -911,6 +989,7 @@ export class Game {
 
   // ---------------------------------------------------------------- módok indítása
   beginMode(mode) {
+    if (this.spikeGuide) this.spikeGuide.visible=false;
     this.mode = mode;
     this.tape.reset();
     this.timing.reset();
@@ -939,6 +1018,9 @@ export class Game {
     this.report = new MatchReport();
     this.matchServe = null;
     this.beginMode('match');
+    if (!this.rival && !this.endgame && this.closeReturns) {
+      this.ai.receiveHeight=clamp(this.input.head.y*.66,.74,1.31);
+    }
     this.ai.setVisible(true);
     this.machine.visible = false;
     const initial = endgame ?? saved;
@@ -1273,6 +1355,7 @@ export class Game {
   }
 
   collidePlayer(alpha) {
+    if (this.mode==='spike' && this.spike.shot) return;
     if (this.contactIgnore > 0 || this.touchCooldown > 0) return; // az előző érintés után a labda épp elhagyja a kezet
     const ball = this.ball;
     if (this.phase==='rally' && this.lastToucher==='ai' && ball.pos.z<0) return;
@@ -1293,7 +1376,7 @@ export class Game {
       const dist = _d.length();
       if (dist < BALL_R + r) {
         _vh.addVectors(a.vel, b.vel).multiplyScalar(0.5);
-        this.resolveContact(a.vel.lengthSq() > b.vel.lengthSq() ? a : b, _palm, _d, dist, BALL_R + r, _vh, 'set');
+        this.resolveContact(a.vel.lengthSq() > b.vel.lengthSq() ? a : b, _palm, _d, dist, BALL_R + r, _vh, 'set', alpha);
       }
       return;
     }
@@ -1309,7 +1392,7 @@ export class Game {
       _d.subVectors(ball.pos, _palm);
       let dist = _d.length();
       if (dist < BALL_R + rPalm) {
-        this.resolveContact(hd, _palm, _d, dist, BALL_R + rPalm, hd.vel, setPose ? 'set' : platform.active ? 'platform' : 'hand');
+        this.resolveContact(hd, _palm, _d, dist, BALL_R + rPalm, hd.vel, setPose ? 'set' : platform.active ? 'platform' : 'hand', alpha);
         continue;
       }
       // Open fingers can tip the ball beyond the palm. Sweep the
@@ -1320,7 +1403,7 @@ export class Game {
         dist = _d.length();
         const radius = BALL_R + FINGER_R + reach;
         if (dist<radius) {
-          this.resolveContact(hd,_c,_d,dist,radius,hd.vel,'hand');
+          this.resolveContact(hd,_c,_d,dist,radius,hd.vel,'hand', alpha);
           continue;
         }
       }
@@ -1331,12 +1414,12 @@ export class Game {
       if (dist < BALL_R + rArm) {
         const s = clamp(_c.distanceTo(_start) / Math.max(1e-3, _elbow.distanceTo(_start)), 0, 1);
         _vh.lerpVectors(hd.vel, hd.elbowVel, s);
-        this.resolveContact(hd, _c, _d, dist, BALL_R + rArm, _vh, platform.active ? 'platform' : 'arm');
+        this.resolveContact(hd, _c, _d, dist, BALL_R + rArm, _vh, platform.active ? 'platform' : 'arm', alpha);
       }
     }
   }
 
-  resolveContact(hd, point, d, dist, minDist, vHandReal, kind) {
+  resolveContact(hd, point, d, dist, minDist, vHandReal, kind, alpha=1) {
     const ball = this.ball;
     const n = dist > 1e-6 ? d.clone().divideScalar(dist) : new THREE.Vector3(0, 1, 0);
     if (kind === 'platform') {
@@ -1366,7 +1449,7 @@ export class Game {
       this.touchCooldown = 0.2;
       this.contactIgnore = 0.12;
       this.touchFx(dv, hd, n, kind);
-      this.onPlayerTouch({ kind, hand: hd });
+      this.onPlayerTouch({ kind, hand: hd, alpha });
     }
   }
 
@@ -1413,6 +1496,7 @@ export class Game {
       return;
     }
     if (this.phase !== 'rally') return;
+    if (this.mode==='spike') return this.spike.strike(this,info);
     if (this.mode==='block') {
       this.block.touched = true;
       this.lastToucher = 'player';
@@ -1477,7 +1561,9 @@ export class Game {
     let vDes;
     if (intent === 'pass') {
       let tgt;
-      if (this.mode === 'keepup') {
+      if (this.mode==='match' && this.ai.receiveHeight) {
+        tgt = new THREE.Vector3(pp.x,head.y+.15,pp.z-.4);
+      } else if (this.mode === 'keepup') {
         tgt = new THREE.Vector3(pp.x + this.input.fwd.x * 0.25, head.y + 0.05, pp.z + this.input.fwd.z * 0.25);
         a = Math.max(a, 0.45);
       } else {
@@ -1495,7 +1581,7 @@ export class Game {
       if (kind === 'set') a = Math.max(a, 0.8);           // feladás VR-ban nehéz – erős segítség
       else if (v.y < 0 && kind === 'hand') a = Math.min(a, 0.5); // lefelé csapott labda – kevés segítség
       // vízszintesen erősebben irányítunk (magadnak passzolsz), függőlegesen a te erőd számít
-      const aH = Math.max(a, 0.85);
+      const aH = this.mode==='match' && this.ai.receiveHeight ? .96 : Math.max(a, .85);
       v.x += (vDes.x - v.x) * aH;
       v.z += (vDes.z - v.z) * aH;
       v.y += (vDes.y - v.y) * a;
@@ -1537,7 +1623,7 @@ export class Game {
   }
 
   afterBallChange() {
-    if (this.phase !== 'rally') return;
+    if (this.phase !== 'rally' || this.mode==='spike') return;
     const ball = this.ball;
     const land = predictLanding(ball.pos, ball.vel, this.net, ball.spin);
     // becsapódás jelző a te térfeleden
@@ -1569,6 +1655,10 @@ export class Game {
     const toAI = prevZ > 0;
     const { w } = this.court;
     const sender = toAI ? 'player' : 'ai';
+    if (this.mode==='spike') {
+      this.spike.crossed=toAI && !!this.spike.shot && ball.pos.y>=this.net.top && Math.abs(ball.pos.x)<=w/2;
+      return;
+    }
     if (this.mode==='block') {
       if (toAI && this.block.touched && ball.pos.y>=this.net.top && Math.abs(ball.pos.x)<=w/2)
         this.block.crossed = true;
@@ -1607,6 +1697,10 @@ export class Game {
     const call = courtCall(p,this.court);
     const {inside} = call;
     this.ball.showMarker(null);
+    if (this.mode==='spike') {
+      if (this.phase==='rally') this.spike.land(this,inside);
+      return;
+    }
     if (this.mode==='block') {
       if (this.phase!=='rally') return;
       const [title,tip] = this.block.land(inside,p.z);
@@ -1811,6 +1905,7 @@ export class Game {
       case 'serve': this.updateServe(gdt); break;
       case 'rally': {
         this.rallyTime += gdt;
+        if (this.mode==='spike') this.spike.observe(this,gdt);
         if (this.mode === 'match') this.tape.sample(this, gdt);
         this.physicsStep(gdt, true);
         this.updateAIHit(gdt);
@@ -1821,6 +1916,7 @@ export class Game {
           this.stuckTime = 0;
           if (this.mode === 'match') { this.phase = 'point'; this.pointTimer = 1; this.toast.show('REPLAY', '', '#ffffff', 1.2); }
           else if (this.mode === 'block') this.block.prepare(this);
+          else if (this.mode === 'spike') this.spike.land(this,false);
           else if (this.mode === 'receive') this.setupServe();
           else if (this.mode === 'coach') this.coach.finish(false, this.coach.hint);
           else if (this.isDrill) this.trainResult(0, 'RETRY');
@@ -1839,6 +1935,7 @@ export class Game {
         break;
       default: break;
     }
+    if (this.mode==='spike') this.spikeGuide.update(this);
     if (this.blockGuide) {
       this.blockGuide.visible = this.mode==='block' && this.block.guided && this.phase==='serve';
       if (this.blockGuide.visible) {
@@ -1890,6 +1987,7 @@ export class Game {
   }
 
   updateServe(gdt) {
+    if (this.mode==='spike') return this.spike.updateSet(this,gdt);
     if (this.mode==='block') return this.block.updateSet(this,gdt);
     const holder = this.heldBy;
     if (this.serveStage==='held' && (!holder?.active || !(holder.isHand ? holder.selecting : holder.squeezing))) {
@@ -2020,6 +2118,10 @@ export class Game {
   }
 
   nextAfterPoint() {
+    if (this.mode==='spike') {
+      if (this.spike.done) return this.finishSpike();
+      return this.spike.prepare(this);
+    }
     if (this.mode==='block') {
       if (this.block.done) return this.finishBlock();
       return this.block.prepare(this);
@@ -2074,6 +2176,8 @@ export class Game {
       else if (this.phase === 'serve') st.hint = `${this.opponentName} to serve`;
     } else if (this.mode === 'coach') {
       st = this.coach.scoreboard();
+    } else if (this.mode==='spike') {
+      st = this.spike.scoreboard(this.phase);
     } else if (this.mode==='block') {
       st = this.block.scoreboard(this.phase);
     } else if (this.mode==='receive') {

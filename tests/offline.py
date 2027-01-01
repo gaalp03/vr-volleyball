@@ -50,9 +50,20 @@ def run(path):
             for (let frame=0;frame<900 && !g.block.history.length;frame++) g.update(1/72);
             return guide && !g.blockGuide.visible && g.block.history[0]===0;
         }""")
+        assert page.evaluate("""() => {
+            const g=window.__game;
+            g.showMain();
+            g.startSpike('Left');
+            let ring=false;
+            for (let frame=0;frame<900 && !g.spike.records.length;frame++) {
+                g.update(1/72);
+                ring ||= g.spikeGuide.window.visible;
+            }
+            return ring && g.phase==='point' && g.spike.score===0 && g.spike.side==='Left';
+        }""")
         assert not errors, errors
         browser.close()
-        print('Single-file assets, audio, toss, pause, Serve Lab and Block Lab passed')
+        print('Single-file assets, audio, toss, pause, Serve Lab, Block Lab and Spike Lab passed')
 
 
 if __name__ == '__main__':

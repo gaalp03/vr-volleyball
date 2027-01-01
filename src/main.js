@@ -191,7 +191,7 @@ renderer.setAnimationLoop((t) => {
   last = t;
   renderer.xr.updateCamera(camera);
   game.xrFrame();
-  input.update(dt, game.settings, game.isPlaying(), game.mode === 'block');
+  input.update(dt, game.settings, game.isPlaying(), game.mode === 'block' || game.mode === 'spike');
   game.checkTracking(dt);
   game.update(dt);
   fx.update(dt);

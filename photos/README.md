@@ -4,6 +4,14 @@ These single-camera renders show the game and staged detail views in a test envi
 
 [Before and after](compare.html)
 
+## Spike Lab
+
+![A set approaching the right-hand contact window](spike-lab.jpg)
+
+## Reviewing a strike
+
+![Speed, timing and a landing on the middle target in a sample session](spike-review.jpg)
+
 ## Back on court
 
 ![Full court after a pinch on Recenter in the pause menu](recentered.jpg)

@@ -164,7 +164,7 @@ def run(runtime):
         page.wait_for_function("g.serveStage==='float' && !g.heldBy")
         assert page.evaluate("g.phase==='serve' && !g.pinchToss")
         page.evaluate("device.hands.right.updatePinchValue(0);device.hands.right.connected=true")
-        page.wait_for_function("hand('right').active && hand('right').pinch.armed")
+        page.wait_for_function("hand('right')?.active && hand('right').pinch.armed")
         print('Two-hand pause and loss of the holding hand cancel the toss')
         pick_up()
         page.evaluate("device.hands.right.position.y+=.13")
@@ -188,10 +188,47 @@ def run(runtime):
         }''')
         page.wait_for_function("g.lastToucher==='player' && g.lastSpeed>0")
         print('Open tracked hand struck the serve')
+        # Use the same joint samples as the match, without injecting a
+        # strike. Move the palm through a descending set in the window.
+        page.evaluate("g.showMain()")
+        select('Practice','practice')
+        select('Spike Lab','spike')
+        select('Start Session','serve')
+        assert page.evaluate("centered() && g.mode==='spike'")
+        page.evaluate("""() => {
+          // A fixed 90 Hz clock makes the palm travel at 2.8 m/s regardless
+          // of the load on the software renderer. Keep the WebXR joints live.
+          const update=g.update.bind(g), input=g.input.update.bind(g.input);
+          const step=1/90;
+          // Hold a still guide hand up next to the hitting shoulder.
+          // It should form a set only while both palms are stationary.
+          window.pairedBeforeSwing=false;
+          g.input.update=(_, ...args)=>input(step,...args);
+          g.update=()=>{
+            update(step);
+            if(g.phase==='point' || g.spike.shot) {
+              g.update=update;
+              g.input.update=input;
+              return;
+            }
+            move('left',g.spike.contact.clone().set(-.06,1.64,1.12));
+            if (g.phase==='serve' && g.input.setPose) pairedBeforeSwing=true;
+            const p=g.spike.contact.clone();
+            const t=g.phase==='rally' ? (g.rallyTime-g.spike.duration)/g.diff.timeScale+step : -1;
+            p.z+=Math.max(.05,Math.min(.4,.19-t*2.8));
+            move('right',p);
+          };
+        }""")
+        page.wait_for_function('g.phase==="point"',timeout=15000)
+        assert page.evaluate("""pairedBeforeSwing && g.spike.records.length===1 && g.spike.score>=10 &&
+          g.spike.shot.swung && g.spike.shot.speed>0 && g.spike.shot.kind==='hand'"""), page.evaluate(
+            "[pairedBeforeSwing,g.spike.records,g.spike.attempt,hand('right')?.palm.toArray()]")
+        print('Tracked spike with no injected contact',page.evaluate("g.spike.shot.speed"),'km/h')
+        page.evaluate("device.hands.right.position.set(.35,1.35,-.4)")
         # Controllers returning in the middle of a game must not substitute
         # for lost XRHands or start a serve. Restore the pause UI in view.
         page.evaluate("g.showMain();g.setCourtMode('full');g.startMatch()")
-        assert page.evaluate("centered() && g.input.head.z===4")
+        assert page.evaluate("centered() && g.input.head.z===4 && g.ai.receiveHeight>1")
         page.evaluate("device.primaryInputMode='controller'")
         page.wait_for_function("g.phase==='paused'")
         assert page.evaluate("g.menu.page.title==='Hands out of view' && g.input.hands.every(h=>!h.connected)")

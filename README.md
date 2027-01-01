@@ -24,6 +24,8 @@ The court aligns when you enter VR and when a mode starts. Moving around afterwa
 
 The glass menu picks up the court’s sky color as you move. Point at a button to light its rim, then pull the trigger or pinch to select it. Choose **Settings → Comfort & Controls → Reduced effects** for steadier highlights, immediate focus changes and a more opaque menu. See the [menu gallery](photos/) for the launcher, sunset and night views.
 
+**Settings → Quick Match returns** controls how much space you need. **Auto** uses **In reach** with the Hand tracking launcher option and **Open court** with the Auto controls option. You can also choose either placement directly. In reach aims successful computer serves and attacks at forearm height roughly 40 cm in front of you. It also brings assisted passes closer for your second touch. The opponent picks a target before striking. Stepping afterwards changes where you stand relative to the free flight. Leave missed shots outside your safe reach. This setting only applies to Quick Match.
+
 ## Choose a mode
 
 | Mode | Goal |
@@ -33,11 +35,12 @@ The glass menu picks up the court’s sky color as you move. Point at a button t
 | Daily Targets | Take 10 serves at a repeatable sequence on Normal. A new course starts at midnight UTC. Finish on consecutive days to build a streak. |
 | Serve Party | Two to four players take turns on one device. Each player gets the same five targets. Bullseyes break a points tie. Equal bullseye counts share the win. |
 | Serve Lab | Receive 10 jump serves in Practice. Choose Float, Slice, Topspin or Mixed serves. |
+| Spike Lab | Take nine sets from Skye. Choose a hitting side and time your swing to land the ball in the highlighted circle. |
 | Block Lab | Defend eight attacks in a stationary drill. Start with hand guides and work up to match pace. |
 | Pressure Play | Open Practice to play a one-set finish to 11. Close out a 10–9 lead against Rio, break a 10–10 tie against Kai or come back from 8–10 against Blaze. Win by two. Each scenario awards its own persistent star. |
 | Practice | Try the warm-up, take 10 serves in Serve Challenge, return 20 feeds in Target Training or count consecutive touches in Keep It Up. |
 
-A target shot scores 10 points in bounds, 30 inside the ring or 50 in the center. Only the highest applicable score counts. The on-target total includes bullseyes. Serve modes allow one strike per toss. Return machine feeds in up to three touches.
+In Serve Challenge, Target Training, Serve Party and Daily Targets, a shot scores 10 points in bounds, 30 inside the ring or 50 in the center. Only the highest applicable score counts. The on-target total includes bullseyes. Serve modes allow one strike per toss. Return machine feeds in up to three touches.
 
 **Beach Tour** awards a star for a win, one for winning with an ace and one for winning by three or more points. Accumulate all 15 stars across repeat victories. Select **Ball Locker** to equip a reward. Unfinished Tour matches save after each point. Return to the same rival and select **Continue** to resume. Settings, records and progress use local browser storage on the same origin. Clearing site data clears progress. Storage-restricted browsers may only keep progress for the current session.
 
@@ -69,6 +72,21 @@ Rivals choose a target during the toss. Floats have little spin. Slices bend sid
 The results show each attempt, your longest run of controlled passes and a suggested drill for your lowest average in a mixed set. A ten-ball session can set a local best out of 500.
 
 **Repeat last serve** gives you five tries at the most recent playable opponent serve. The game reuses the release position, velocity, spin and match speed. This option is available in Serve Lab while the page is open and the court dimensions and net height match. You can also launch it from the final Match Report. Repeats do not change your record or Tour progress.
+
+### Practicing a spike
+
+**Practice → Spike Lab** places you near a practice net adjusted to your eye height. Pick Left or Right to mirror the sets and targets. Keep both feet on the floor. Skye sets the ball toward a ring in front of your hitting shoulder. The ring turns green just before the ball arrives. Swing one hand forward to drive the ball into the turquoise circle. You can keep your other hand up for balance. If both hands move forward together above your head, the game recognizes a set. Each lane comes up three times. The final three sets arrive faster.
+
+| Result | Points |
+| --- | ---: |
+| Land inside the active circle | 50 |
+| Clear the net and land elsewhere in the far court | 30 |
+| Make a forward, one-handed strike | 10 |
+| Miss the set, hold still, set or pass | 0 |
+
+Only the highest result counts. The session best is out of 450. The drill uses the flight from your actual strike. If you miss, it checks the nearest forward swing for early, late, high, low or sideways movement. Without a clear swing it shows a general cue. A row of dots traces the outgoing ball until the next set. **Reduced effects** removes the dots and keeps the timing ring a constant size.
+
+On the results screen, use the arrows on **Review strike** to inspect all nine attempts. Each view shows the first sand contact, initial ball speed and the timing of the touch relative to the center of the ring. **On time** means within 65 ms either way. The dashed line connects the strike and landing in plan view. Distant misses appear at the edge. **Play Again** repeats the same side. Leaving the drill restores your match court.
 
 ### Defending the net
 
@@ -128,6 +146,7 @@ node tests/physics.mjs
 node tests/daily.mjs
 node tests/serves.mjs
 node tests/blocks.mjs
+node tests/spikes.mjs
 node tests/athletes.mjs
 node tests/visibility.mjs
 node tests/hands.mjs
@@ -139,6 +158,7 @@ python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 python3 tests/hands.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
+- Spike Lab tests cover 126 sets, left and right feeds, all three lanes, timing, scoring and 840 Quick Match flights with spin. The browser checks the full nine-ball sequence, the replay controls and personal bests. The hands-only session swings a tracked palm through a descending set.
 - The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history. Block tests cover 168 attacks at seven net heights and three hand depths, paired contacts, net motion and arm geometry. Athlete tests compare the five face meshes and check 5,640 animation frames for crossed feet, sunken ankles and invalid bone transforms.
 - The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, rival changes, venue selection, ball compression, trails, reduced effects and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
 - The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float, blocking with both controllers, hand tracking, two-pinch pause in Block Lab, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
@@ -175,6 +195,7 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/main.js` manages rendering, the launcher and XR sessions.
 - `src/game.js`, `physics.js`, `player.js`, `opponent.js` and `athlete.js` handle rules, motion, input and opponents.
 - `src/serves.js` handles spin profiles, defensive coverage and Serve Lab. `src/report.js` tracks session statistics.
+- `src/spikes.js` runs the partner sets, strike timing and target display in Spike Lab.
 - `src/blocks.js` models raised hands and runs Block Lab. `src/arms.js` fits the player’s sleeves to tracked wrists. `src/net.js` animates the mesh and tape around the impact point.
 - `src/endgames.js` defines the three pressure scenarios, match-point logic and landing chart.
 - `src/tour.js`, `coach.js`, `drills.js` and `replay.js` handle progress, training, challenges and reviews.

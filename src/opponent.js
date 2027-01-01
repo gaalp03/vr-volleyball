@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BALL_R, GRAVITY } from './config.js';
 import { courtCall, simulate, solveShot, solveOverNet, flightTimeForApex } from './physics.js';
-import { Tactics, serveFlight } from './serves.js';
+import { Tactics, serveFlight, inReachTarget } from './serves.js';
 import { Athlete } from './athlete.js';
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -82,6 +82,7 @@ export class Opponent {
     this.poseTimer = 0;
     this.attackSeq = false;
     this.court = court;
+    this.receiveHeight = null;
     this.diff = this.style === 'power'
       ? { ...diff, aiSpike: 1, aiAttack: 0.95 }
       : this.style === 'lob' ? { ...diff, aiAttack: 0 } : diff;
@@ -254,6 +255,11 @@ export class Opponent {
           return { v: solveShot(ballPos, tgt, Math.max(0.35, Math.abs(ballPos.z) / 5), spin), kind };
         }
       }
+      // Never pull a deliberate error into play or steer a ball in flight.
+      if (!err && this.receiveHeight) {
+        target.copy(inReachTarget(playerPos,this.receiveHeight,target,this.court));
+        T=Math.max(.68,T*.9);
+      }
       const sol = solveOverNet(ballPos, target, T, netTop, kind === 'spike' ? 0.04 : 0.25, spin);
       return { v: sol.v, kind };
     };
@@ -313,6 +319,10 @@ export class Opponent {
         if (!s.delivery) {
           s.delivery = this.tactics.nextServe(playerPos,this.court);
           s.fault = Math.random() < this.diff.aiError*.6;
+          if (!s.fault && this.receiveHeight) {
+            s.delivery.target=inReachTarget(playerPos,this.receiveHeight,s.delivery.target,this.court);
+            s.delivery.duration*=.9;
+          }
         }
         // Toss across the body from the left palm to the right shoulder.
         this.serveClock = 0;

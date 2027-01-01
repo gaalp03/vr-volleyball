@@ -4,6 +4,22 @@ These single-camera renders show the game and staged detail views in a test envi
 
 [Before and after](compare.html)
 
+## Back on court
+
+![Full court after a pinch on Recenter in the pause menu](recentered.jpg)
+
+## Show your hands
+
+![Waiting for tracked joints after entering VR](show-hands.jpg)
+
+## Hand Tracking
+
+![Two pinch exercises completed in Hand Tracking](hand-tracking.jpg)
+
+## Manual toss
+
+![Pinching and lifting the ball before the serve](hand-toss.jpg)
+
 ## Five rivals
 
 ![Rio, Skye, Kai, Blaze and Nova in a neutral lighting test](new-faces.jpg)

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RallyTape, RallyReview } from './replay.js';
 import { ENDGAMES, ShotChart, matchSituation, describeCall } from './endgames.js';
 import { FrameTiming } from './timing.js';
+import { HandPractice } from './gestures.js';
 import { ReceiveLab, SERVES, captureServe, gradePass, sameCourt } from './serves.js';
 import { BlockLab, BLOCK_COUNT, makeBlockGuide, blockReady, blockContact, deflectBlock } from './blocks.js';
 import { MatchReport } from './report.js';
@@ -14,7 +15,7 @@ import {
   loadSettings, saveSettings, loadBest, saveBest, cycle, resolveQuality,
 } from './config.js';
 import {
-  stepBall, collideNet, courtCall, predictLanding, solveShot, solveOverNet, flightTimeForApex, closestOnSegment, heightAtNet,
+  stepBall, collideNet, courtCall, predictLanding, solveShot, solveOverNet, flightTimeForApex, closestOnSegment, closestFinger, FINGER_R, heightAtNet,
 } from './physics.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -67,11 +68,8 @@ export class Game {
 
     // bemenet események
     this.input.on('selectstart', (h) => this.onSelect(h));
-    this.input.on('selectend', (h) => {
-      if (this.pinchToss !== h) return;
-      this.pinchToss = null;
-      if (h.active && h.isHand && this.phase === 'serve' && this.serveStage === 'float') this.autoToss();
-    });
+    this.input.on('selectend', h => this.finishPinch(h));
+    this.input.on('selectcancel', h => { if (this.pinchToss===h) this.cancelPinch(); });
     this.input.on('squeezestart', (h) => this.onSqueeze(h, true));
     this.input.on('squeezeend', (h) => this.onSqueeze(h, false));
     this.input.on('menu', () => this.togglePause());
@@ -114,7 +112,7 @@ export class Game {
   applyCourt() {
     this.fx?.footprints.clear();
     const c = this.courtDims();
-    // VR-ban a szobád közepe maradjon a térfeled közepe, ha a pálya mérete változik
+    // Preserve the player’s offset relative to the center when resizing.
     if (this.court && this.xr && Math.abs(this.court.d - c.d) > 1e-3) this.rig.position.z += (c.d - this.court.d) * 0.5;
     this.court = c;
     this.input.court = c;
@@ -160,7 +158,10 @@ export class Game {
 
   recenter(announce = false) {
     if (this.xr) {
-      this.input.recenter(this.playerSpot(), this.mode==='block' ? null : this.anchorLocal || null);
+      this.pendingRecenter = false;
+      this.cancelPinch();
+      this.input.recenter(this.playerSpot());
+      if (this.isPlaying() || this.phase==='paused') this.contactIgnore = Math.max(.07,this.contactIgnore || 0);
     } else {
       const s = this.playerSpot();
       this.rig.position.set(s.x, 0, s.z);
@@ -169,8 +170,13 @@ export class Game {
     }
     this.input.updateHead();
     if (this.menu.visible) this.placeMenu();
+    if ((this.phase==='serve' || (this.phase==='paused' && this.pausedPhase==='serve')) &&
+        this.serveStage==='float') {
+      this.floatPoint(this.ball.pos);
+      this.ball.resetTrail();
+    }
     if (announce) {
-      this.toast.show('RECENTERED', 'Court aligned to your play area', '#7fe3ff', 1.6);
+      this.toast.show('RECENTERED', 'Facing the net on your side', '#7fe3ff', 1.6);
       this.audio.play('click');
     }
   }
@@ -240,6 +246,7 @@ export class Game {
     const dist = 1.15;
     m.position.set(h.x + f.x * dist, clamp(h.y - 0.1, 1.0, 1.9), h.z + f.z * dist);
     m.lookAt(h.x, m.position.y, h.z);
+    m.updateWorldMatrix(true,false);
   }
 
   openPage(page, push = false) {
@@ -250,7 +257,6 @@ export class Game {
     this.scoreboard.mesh.visible = false;
     this.toast.mesh.visible = false;
     this.placeMenu();
-    this.menu.mesh.updateWorldMatrix(true,false);
     this.input.setLaser(true);
   }
 
@@ -289,9 +295,11 @@ export class Game {
     this.ball.pos.set(this.warmupX,1.65,this.ai.pos.y+.38);
     this.ball.vel.set(0,0,0);
     this.ball.resetTrail();
-    const tip = this.settings.courtMode === 'full'
-      ? 'Full court • Use the stick to move.\nStay inside your boundary.'
-      : 'Clear your play area and face the net.\nStay inside your boundary.';
+    const tip = this.input.handsOnly
+      ? 'Point and pinch to select. Hold both pinches to pause.\nStay inside your boundary.'
+      : this.settings.courtMode === 'full'
+        ? 'Full court • Use a controller stick to move.\nStay inside your boundary.'
+        : 'Clear your play area and face the net.\nStay inside your boundary.';
     const index = Math.min(this.tour.cleared, TOUR.length-1);
     const next = TOUR[index];
     const saved = this.tour.saves[index];
@@ -330,6 +338,7 @@ export class Game {
       subtitle: 'Train a skill or play out a close match',
       items: [
         { label: 'Guided Warm-up', primary: true, action: () => this.coach.show() },
+        { label: 'Hand Tracking', action: () => this.showHandPractice() },
         { label: 'Serve Lab', action: () => this.showReceive() },
         { label: 'Block Lab', action: () => this.showBlockLab() },
         { label: 'Pressure Play', action: () => this.showPressure() },
@@ -339,6 +348,20 @@ export class Game {
         { label: 'Back', action: () => this.showMain() },
       ],
       footer: 'Block Lab • Read the attacker and defend the net',
+    });
+  }
+
+  showHandPractice(fromHelp=false) {
+    this.openPage({
+      id:'hands', title:'Hand Tracking',
+      subtitle:'Keep your hands in view. Pinch away from buttons.\nHold each volleyball pose for a moment.',
+      practice:new HandPractice(this.input),
+      items:[
+        {label:'Guided Warm-up',primary:true,action:()=>this.coach.show()},
+        {label:'Try Again',action:()=>this.showHandPractice(fromHelp)},
+        {label:'Back',action:()=>fromHelp ? this.showHelp() : this.showPractice()},
+      ],
+      footer:'Hold both pinches to pause. Keep holding to recenter.',
     });
   }
 
@@ -361,7 +384,6 @@ export class Game {
     this.stage = this.endgame = null;
     this.block = new BlockLab(this.input.head.y,guided);
     this.beginMode('block');
-    this.recenter();
     this.ai.setVisible(true);
     this.machine.visible = false;
     if (!this.blockGuide) {
@@ -545,7 +567,6 @@ export class Game {
       label: party.done ? 'Rematch' : `Start Player ${party.player}`, primary: true,
       action: () => {
         if (party.done) this.party = new ServeParty(party.players);
-        if (this.xr) this.recenter();
         this.startChallenge('party');
       },
     }, { label: 'Main Menu', action: () => this.showMain() });
@@ -642,6 +663,7 @@ export class Game {
         }
         if (key === 'court' || key === 'net' || key === 'difficulty') {
           this.applyCourt();
+          if (key === 'court') this.recenter();
         }
         if (key === 'sound') this.audio.setEnabled(s.sound);
         this.applyComfort();
@@ -668,10 +690,12 @@ export class Game {
       choose('Visual style', 'arcade', [false,true], v=>v?'Arcade':'Sport'),
       toggle('Reduced effects', 'reduced'),
       choose('Serve side', 'serveSide', ['Left', 'Center', 'Right']),
-      choose('Vibration', 'haptics', [0, 0.4, 1], n => n === 0 ? 'Off' : n === 1 ? 'Full' : 'Light'),
-      s.courtMode === 'full' ? { label: 'Stick movement', disabled: true, value: 'Full court' }
-        : toggle('Stick movement', 'locomotion'),
-      choose('Stick speed', 'stickSpeed', [0.5, 0.75, 1], n => `${100 * n}%`),
+      ...(!this.input.handsOnly ? [
+        choose('Vibration', 'haptics', [0, 0.4, 1], n => n === 0 ? 'Off' : n === 1 ? 'Full' : 'Light'),
+        s.courtMode === 'full' ? { label: 'Stick movement', disabled: true, value: 'Full court' }
+          : toggle('Stick movement', 'locomotion'),
+        choose('Stick speed', 'stickSpeed', [0.5, 0.75, 1], n => `${100 * n}%`),
+      ] : []),
     ];
     const general = [
       ...(!paused ? rules : []),
@@ -705,11 +729,12 @@ export class Game {
       subtitle: 'Move under the ball. Keep your hands together\nat waist height to pass or overhead to set.\nSwing one hand forward to spike.',
       items: [
         { label: 'Guided Warm-up', primary: true, action: () => this.coach.show() },
-        { label: 'Hold grip, then release to toss', disabled: true, action: () => {} },
-        { label: 'Toss with a trigger pull or one pinch', disabled: true, action: () => {} },
+        { label: 'Hand Tracking', action: () => this.showHandPractice(true) },
+        { label: this.input.handsOnly ? 'Pinch near the ball, lift and release' : 'Hold grip, then release to toss', disabled: true },
+        { label: this.input.handsOnly ? 'Pinch briefly for an automatic toss' : 'Toss with a trigger pull or one pinch', disabled: true, action: () => {} },
         { label: 'Raise both hands at the net to block', disabled: true },
         { label: 'Return the ball in three touches', disabled: true, action: () => {} },
-        { label: 'Pause with A/X or hold both pinches', disabled: true, action: () => {} },
+        { label: this.input.handsOnly ? 'Pinch both to pause, hold to recenter' : 'Pause with A/X or hold both pinches', disabled: true, action: () => {} },
         { label: 'Back', action: () => this.showMain() },
       ],
     });
@@ -834,7 +859,7 @@ export class Game {
   showPause() {
     this.openPage({
       id: 'pause',
-      title: 'Paused',
+      title: this.input.handsOnly && this.trackingLost>.6 ? 'Hands out of view' : 'Paused',
       subtitle: this.mode === 'match' ? `You ${this.score.player} : ${this.score.ai} ${this.opponentName}` :
         this.mode==='block' ? 'Block Lab  •  Keep both hands in view' : '',
       items: [
@@ -846,6 +871,7 @@ export class Game {
         { label: 'Settings', action: () => this.showSettings() },
         { label: 'Main Menu', action: () => this.showMain() },
       ],
+      footer: this.input.handsOnly ? 'Hold both pinches for 1.6 s to recenter without resuming.' : '',
     });
   }
 
@@ -861,6 +887,7 @@ export class Game {
 
   pause() {
     if (!this.isPlaying()) return;
+    this.cancelPinch();
     this.pausedPhase = this.phase;
     this.phase = 'paused';
     this.showPause();
@@ -888,6 +915,7 @@ export class Game {
     this.tape.reset();
     this.timing.reset();
     this.applyCourt();
+    if (this.xr) this.recenter();
     this.touchCooldown = this.contactIgnore = this.ignoreTimer = this.stuckTime = 0;
     this.matchOver = null;
     this.setBreak = false;
@@ -1008,7 +1036,7 @@ export class Game {
 
   // ---------------------------------------------------------------- adogatás
   setupServe() {
-    this.pinchToss = null;
+    this.heldBy = this.pinchToss = null;
     this.tape.start();
     this.rallyHits = 0;
     this.servedThisRally = this.server;
@@ -1025,7 +1053,6 @@ export class Game {
     this.lastBlock = false;
     if (this.server === 'player') {
       this.serveStage = 'float';
-      this.heldBy = null;
       this.ai.goHome();
       this.floatPoint(this.ball.pos);
       this.ball.resetTrail();
@@ -1045,10 +1072,14 @@ export class Game {
   }
 
   onSelect(h) {
-    // menü kattintás (lézer)
+    if (h.isHand && !h.active) return;
+    if (h.isHand && this.input.hands.some(other=>other!==h && other.isHand && other.selecting)) {
+      this.cancelPinch();
+      return;
+    }
     if (this.menu.visible) {
-      if (!h.controller.visible) return;
-      const hit = this.rayMenu(h.controller);
+      if (h.isHand && (h.poking || this.pokeCooldown>0)) return;
+      const hit = this.menuHit(h);
       if (hit && hit.index >= 0 && !this.menu.items[hit.index].disabled) {
         this.input.pulse(h, .24, 21);
         this.activateItem(hit.index, hit.uv);
@@ -1057,9 +1088,28 @@ export class Game {
     }
     if (this.phase !== 'serve' || this.serveStage !== 'float') return;
     if (!h.isHand) return this.autoToss();
-    // Wait for release so a second pinch can turn the gesture into Pause.
-    const twoHands = this.input.hands.some(other => other !== h && other.isHand && other.selecting);
-    this.pinchToss = twoHands ? null : h;
+    // A quick pinch anywhere is an assisted toss. Holding a pinch near
+    // the ball lets the player lift it and supply the release velocity.
+    this.pinchToss = h;
+  }
+
+  cancelPinch() {
+    this.pinchToss = null;
+    if (this.phase==='serve' && this.serveStage==='held' && this.heldBy?.isHand) {
+      this.heldBy = null;
+      this.serveStage = 'float';
+      this.floatPoint(this.ball.pos);
+      this.ball.vel.set(0,0,0);
+      this.ball.resetTrail();
+    }
+  }
+
+  finishPinch(h) {
+    if (this.pinchToss!==h) return;
+    if (!h.active || !h.isHand || this.phase!=='serve') return this.cancelPinch();
+    this.pinchToss = null;
+    if (this.serveStage==='held' && this.heldBy===h) this.onSqueeze(h,false);
+    else if (this.serveStage==='float') this.autoToss();
   }
 
   autoToss() {
@@ -1079,6 +1129,8 @@ export class Game {
       this.heldBy = h;
       this.input.pulse(h, 0.3, 40);
     } else if (!down && this.serveStage === 'held' && this.heldBy === h) {
+      this.ball.pos.copy(h.palm);
+      this.ball.pos.y += .12;
       const v = h.vel.clone().divideScalar(this.diff.timeScale);
       if (v.length() > 9) v.setLength(9);
       if (v.y < 1.2) v.y = Math.max(v.y, 2.8); // ha csak elengedi, akkor is kicsit feldobjuk
@@ -1091,12 +1143,30 @@ export class Game {
     }
   }
 
-  rayMenu(obj) {
-    if (!this.menu.visible || !obj) return null;
-    obj.updateMatrixWorld();
-    _mat.identity().extractRotation(obj.matrixWorld);
-    _ray.ray.origin.setFromMatrixPosition(obj.matrixWorld);
-    _ray.ray.direction.set(0, 0, -1).applyMatrix4(_mat);
+  // Touch takes precedence over aim. A tracked index fingertip can still
+  // press a button if the runtime temporarily has no target ray.
+  menuHit(h) {
+    if (!this.menu.visible || !h.connected || (h.isHand && !h.active)) return null;
+    const touch = h.isHand ? h.handRig.hasIndex && h.handRig.indexTip : h.palm;
+    if (h.active && touch) {
+      const local = this.menu.mesh.worldToLocal(_c.copy(touch));
+      if (local.z > .085) h.poking = false;
+      if (local.z>-.055 && local.z<.065 && Math.abs(local.x)<this.menu.width*.5 && Math.abs(local.y)<this.menu.height*.5) {
+        const uv = {x:local.x/this.menu.width+.5, y:local.y/this.menu.height+.5};
+        return {index:this.menu.itemAt(uv),uv,distance:0,press:local.z< (h.isHand ? .015 : .04)};
+      }
+    }
+    const obj = h.controller;
+    if (obj.visible) {
+      obj.updateWorldMatrix(true,false);
+      _mat.identity().extractRotation(obj.matrixWorld);
+      _ray.ray.origin.setFromMatrixPosition(obj.matrixWorld);
+      _ray.ray.direction.set(0,0,-1).applyMatrix4(_mat);
+    } else if (h.isHand) {
+      // Knuckles provide a stable direction while the index curls.
+      _ray.ray.origin.copy(h.handRig.aim);
+      _ray.ray.direction.subVectors(h.handRig.aim,h.shoulder).normalize();
+    } else return null;
     const hits = _ray.intersectObject(this.menu.mesh, false);
     if (!hits.length) return null;
     return { index: this.menu.itemAt(hits[0].uv), uv: hits[0].uv, distance: hits[0].distance };
@@ -1111,14 +1181,15 @@ export class Game {
 
   updateMenu(dt) {
     if (!this.menu.visible) return;
+    const practice = this.menu.page.practice;
+    if (practice && practice.update(this.input,dt)) this.menu.draw();
     this.pokeCooldown -= dt;
     let hover = -1;
     if (this.xr) {
       for (const h of this.input.hands) {
-        const hit = h.connected && h.controller.visible ? this.rayMenu(h.controller) : null;
+        const hit = this.menuHit(h);
         this.menu.point(h,hit);
-        if (!h.connected || !h.controller.visible) continue;
-        h.laser.scale.z = hit ? hit.distance : 3;
+        h.laser.scale.z = h.isHand && !h.active ? 0 : hit ? hit.distance : 3;
         if (hit && hit.index>=0 && !this.menu.items[hit.index].disabled) {
           hover = hit.index;
           if (h.hovered !== hover && this.time > (h.tickAfter || 0)) {
@@ -1127,21 +1198,13 @@ export class Game {
           }
         }
         h.hovered = hit?.index ?? -1;
-        // "bökés": kéz hozzáér a panelhez
-        if (h.active) {
-          const local = this.menu.mesh.worldToLocal(h.palm.clone());
-          if (Math.abs(local.z) > 0.09) h.poking = false;
-          if (!h.poking && this.pokeCooldown <= 0 && Math.abs(local.z) < 0.04 && Math.abs(local.x) < this.menu.width / 2 && Math.abs(local.y) < this.menu.height / 2) {
-            const uv = new THREE.Vector2(local.x / this.menu.width + 0.5, local.y / this.menu.height + 0.5);
-            const idx = this.menu.itemAt(uv);
-            if (idx >= 0) {
-              h.poking = true;
-              this.pokeCooldown = 0.45;
-              this.input.pulse(h, 0.4, 30);
-              this.activateItem(idx, uv);
-              return;
-            }
-          }
+        if (hit?.press && !h.poking && !h.selecting && this.pokeCooldown<=0 &&
+            hit.index>=0 && !this.menu.items[hit.index].disabled) {
+          h.poking = true;
+          this.pokeCooldown = .45;
+          this.input.pulse(h,.4,30);
+          this.activateItem(hit.index,hit.uv);
+          return;
         }
       }
     }
@@ -1248,6 +1311,18 @@ export class Game {
       if (dist < BALL_R + rPalm) {
         this.resolveContact(hd, _palm, _d, dist, BALL_R + rPalm, hd.vel, setPose ? 'set' : platform.active ? 'platform' : 'hand');
         continue;
+      }
+      // Open fingers can tip the ball beyond the palm. Sweep the
+      // tracked pad through the same substeps and use palm velocity so
+      // curling an individual finger cannot launch a spike.
+      if (!platform.active && closestFinger(ball.pos,_palm,hd,alpha,_c)) {
+        _d.subVectors(ball.pos,_c);
+        dist = _d.length();
+        const radius = BALL_R + FINGER_R + reach;
+        if (dist<radius) {
+          this.resolveContact(hd,_c,_d,dist,radius,hd.vel,'hand');
+          continue;
+        }
       }
       _start.copy(_palm);
       closestOnSegment(ball.pos, _start, _elbow, _c);
@@ -1816,7 +1891,8 @@ export class Game {
 
   updateServe(gdt) {
     if (this.mode==='block') return this.block.updateSet(this,gdt);
-    if (this.serveStage === 'held' && (!this.heldBy?.active || !this.heldBy.squeezing)) {
+    const holder = this.heldBy;
+    if (this.serveStage==='held' && (!holder?.active || !(holder.isHand ? holder.selecting : holder.squeezing))) {
       this.setupServe();
     }
     if (this.serveStage === 'ai') {
@@ -1841,17 +1917,24 @@ export class Game {
       return;
     }
     this.servedThisRally = 'player';
-    this.hint = 'Trigger or pinch to toss • Swing to serve';
+    const pinch = this.pinchToss;
+    if (this.serveStage==='float' && pinch?.active && pinch.pinch.duration>=.18 &&
+        pinch.palm.distanceToSquared(this.ball.pos) < .24**2) this.onSqueeze(pinch,true);
     if (this.serveStage === 'float') {
-      const fp = this.floatPoint(new THREE.Vector3());
+      const hands = this.input.handsOnly || this.input.hands.some(h=>h.active && h.isHand);
+      this.hint = hands ? 'Pinch to toss • Hold near the ball to pick it up' : 'Trigger or pinch to toss • Swing to serve';
+      const fp = this.floatPoint(_c);
       this.ball.pos.lerp(fp, Math.min(1, gdt * 6));
       this.ball.vel.set(0, 0, 0);
       this.ball.pos.y += Math.sin(this.time * 3) * 0.0015;
-      if (this.xr && this.mode !== 'coach') this.collidePlayer(1);
+      if (this.xr && this.mode !== 'coach' && !this.input.hands.some(h=>h.isHand && h.selecting)) this.collidePlayer(1);
     } else if (this.serveStage === 'held' && this.heldBy) {
-      this.ball.pos.copy(this.heldBy.palm).add(new THREE.Vector3(0, 0.12, 0));
+      this.hint = 'Lift your hand and release to toss';
+      this.ball.pos.copy(this.heldBy.palm);
+      this.ball.pos.y += .12;
       this.ball.vel.set(0, 0, 0);
     } else if (this.serveStage === 'toss') {
+      this.hint = 'Swing through the ball to serve';
       this.physicsStep(gdt, false);
     }
   }
@@ -2022,7 +2105,12 @@ export class Game {
       if (session === this.xrSession && session.visibilityState !== 'visible') this.pause();
     });
     this.xrSession = session;
-    this.anchorLocal = null;
+    // A headset system recenter changes the reference origin. Realign once
+    // on the next tracked frame, after WebXR has applied the new transform.
+    this.referenceSpace = this.renderer.xr.getReferenceSpace();
+    this.onSpaceReset = () => { this.pendingRecenter = true; };
+    this.referenceSpace.addEventListener('reset',this.onSpaceReset);
+    this.pendingRecenter = true;
     // a ‘bounded-floor’ (őrkeret) méretéből automatikus pályaméret
     session.requestReferenceSpace('bounded-floor').then((space) => {
       if (session !== this.xrSession) return;
@@ -2032,36 +2120,42 @@ export class Game {
       for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
       const side = clamp(Math.min(maxX - minX, maxZ - minZ) - 0.3, 1.8, 9);
       this.playArea = { w: side, d: side };
-      this.boundedSpace = space;
-      this.boundsCenter = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
-      if (this.phase === 'menu') { this.applyCourt(); this.pendingAnchor = true; }
-    }).catch(() => { /* nem támogatott */ });
-    this.pendingRecenter = 0.4;
-    this.showMain();
+      // Bounds describe available space, never where the player is standing.
+      if (this.phase === 'menu' && this.settings.courtMode==='small' && this.settings.court==='auto') {
+        this.applyCourt();
+        this.input.updateHead();
+        if (this.menu.visible) this.placeMenu();
+      }
+    }).catch(() => { /* no bounds available */ });
+    if (this.input.handsOnly) {
+      this.openPage({
+        id:'hand-start', title:'Show your hands',
+        subtitle:'Set your controllers down. Hold your hands open\nin front of you so the headset can see them.',
+        items:[{label:'Waiting for hand tracking…',disabled:true}],
+        footer:'Enable hand tracking in your headset settings.',
+      });
+    } else {
+      this.showMain();
+      this.restoreStandings();
+    }
+  }
+
+  restoreStandings() {
     if (this.pendingStandings) {
       this.pendingStandings = false;
       this.showStandings();
     }
   }
 
-  /** Bounded-floor középpont átszámítása a használt referencia térbe. */
-  computeAnchor() {
-    const frame = this.renderer.xr.getFrame();
-    const ref = this.renderer.xr.getReferenceSpace();
-    if (!frame || !ref || !this.boundedSpace) return;
-    const pose = frame.getPose(this.boundedSpace, ref);
-    if (!pose) return;
-    const m = new THREE.Matrix4().fromArray(pose.transform.matrix);
-    this.anchorLocal = this.boundsCenter.clone().applyMatrix4(m);
-  }
-
   onXREnd() {
-    this.pendingStandings = this.menu.page?.id === 'standings';
+    this.pendingStandings ||= this.menu.page?.id === 'standings';
     this.xr = false;
     this.xrSession = null;
     this.playArea = null;
-    this.boundedSpace = null;
-    this.pendingAnchor = false;
+    this.referenceSpace.removeEventListener('reset',this.onSpaceReset);
+    this.referenceSpace = null;
+    this.pendingRecenter = false;
+    this.input.floorOffset = 0;
     this.applyCourt();
     this.camera.position.set(0, 1.65, 0);
     this.camera.quaternion.identity();
@@ -2072,10 +2166,19 @@ export class Game {
   }
 
   checkTracking(dt) {
-    if (this.pinchToss && !this.pinchToss.active) this.pinchToss = null;
+    if (this.pinchToss && !this.pinchToss.active) this.cancelPinch();
     const tracking = this.mode==='block' ? this.input.hands.every(h=>h.active) :
       this.input.hands.some(h=>h.active);
     if (tracking) {
+      if (this.menu.page?.id==='hand-start') {
+        this.recenter();
+        this.showMain();
+        this.restoreStandings();
+      } else if (this.trackingLost>.6 && this.input.handsOnly && this.menu.page?.id==='pause') {
+        // The player may have turned around while tracking was interrupted.
+        this.trackingLost = 0;
+        this.showPause();
+      }
       this.trackedOnce = true;
       this.trackingLost = 0;
     } else if (this.trackedOnce && this.isPlaying()) {
@@ -2084,14 +2187,9 @@ export class Game {
     }
   }
 
-  xrFrame(dt) {
-    if (this.pendingAnchor && this.boundedSpace) { this.computeAnchor(); this.pendingAnchor = false; if (this.anchorLocal) this.pendingRecenter = 0.05; }
-    if (this.pendingRecenter > 0) {
-      this.pendingRecenter -= dt;
-      if (this.pendingRecenter <= 0) {
-        this.recenter(false);
-        if (this.menu.visible) this.placeMenu();
-      }
-    }
+  xrFrame() {
+    if (!this.pendingRecenter) return;
+    const frame = this.renderer.xr.getFrame();
+    if (frame?.getViewerPose(this.referenceSpace)) this.recenter();
   }
 }

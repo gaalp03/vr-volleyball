@@ -105,15 +105,28 @@ function refreshRecords() {
 
 refreshRecords();
 vrBtn.disabled = false;
-status.classList.add('ok');
-status.textContent = 'VR ready. Clear your play area and check your boundary.';
+const controls = document.querySelectorAll('[data-input]');
+function selectControls(mode) {
+  input.handsOnly = mode === 'hands';
+  for (const button of controls) button.setAttribute('aria-pressed',String(button.dataset.input === mode));
+  status.classList.add('ok');
+  status.textContent = input.handsOnly
+    ? 'Set controllers down and show your hands. Stay inside your boundary.'
+    : 'Auto accepts hands or controllers. Check your boundary before playing.';
+}
+for (const button of controls) {
+  button.addEventListener('click', () => selectControls(button.dataset.input));
+}
+selectControls('hands');
 
 vrBtn.addEventListener('click', async () => {
   if (session) return;
   vrBtn.disabled = true;
+  for (const button of controls) button.disabled = true;
   try {
     const s = await navigator.xr.requestSession('immersive-vr', {
-      optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
+      requiredFeatures: input.handsOnly ? ['hand-tracking'] : [],
+      optionalFeatures: ['local-floor','bounded-floor',...(input.handsOnly ? [] : ['hand-tracking'])],
     });
     try {
       audio.init(scene);
@@ -124,8 +137,11 @@ vrBtn.addEventListener('click', async () => {
     }
   } catch (err) {
     status.classList.remove('ok');
-    status.textContent = `Could not start VR: ${err.message || err}`;
+    status.textContent = input.handsOnly && ['NotSupportedError','NotAllowedError'].includes(err.name)
+      ? 'Hand tracking unavailable. Enable it in headset settings and allow access in your browser, then try again.'
+      : `Could not start VR: ${err.message || err}`;
   } finally {
+    for (const button of controls) button.disabled = false;
     vrBtn.disabled = false;
   }
 });
@@ -174,7 +190,7 @@ renderer.setAnimationLoop((t) => {
   const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
   last = t;
   renderer.xr.updateCamera(camera);
-  game.xrFrame(dt);
+  game.xrFrame();
   input.update(dt, game.settings, game.isPlaying(), game.mode === 'block');
   game.checkTracking(dt);
   game.update(dt);

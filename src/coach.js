@@ -49,7 +49,8 @@ export class Coach {
     const lesson = this.step;
     g.openPage({
       id: 'lesson', title: `${index + 1} / ${STEPS.length}   ${lesson.label}`,
-      subtitle: lesson.instruction,
+      subtitle: g.input.handsOnly && lesson.kind==='serve'
+        ? 'Pinch briefly and release to toss.\nSwing through the ball and clear the net.' : lesson.instruction,
       items: [
         { label: 'Start Exercise', primary: true, action: () => this.start() },
         { label: 'Main Menu', action: () => g.showMain() },

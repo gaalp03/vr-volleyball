@@ -30,6 +30,10 @@ export class HandRig {
     this.root.matrixAutoUpdate = false;
     this.root.visible = false;
     this.points = names.map(() => new THREE.Vector3());
+    this.visible = new Uint8Array(names.length);
+    this.indexTip = new THREE.Vector3();
+    this.fingerPad = new THREE.Vector3();
+    this.aim = new THREE.Vector3();
     this.bones = Array.from({length:16}, () => {
       const bone = new THREE.Bone();
       bone.matrixAutoUpdate = false;
@@ -60,17 +64,40 @@ export class HandRig {
     }
   }
 
-  track(joints, wrist, right) {
-    const p = this.points;
+  track(hand, wrist, palm, right) {
+    const {joints} = hand;
+    if (!hand.visible || !joints?.wrist?.visible) return false;
+    // The XR joints are siblings in reference space. Update their shared
+    // transform once even if the player has just recentered.
+    hand.updateWorldMatrix(true,false);
+    const matrix = hand.matrixWorld;
+    wrist.copy(joints.wrist.position).applyMatrix4(matrix);
+    if (!Number.isFinite(wrist.lengthSq())) return false;
+    const p = this.points, valid = this.visible;
     for (let i=0; i<names.length; i++) {
       const joint = joints[names[i]];
-      if (!joint?.visible) return false;
-      joint.getWorldPosition(p[i]);
+      valid[i] = joint?.visible && Number.isFinite(joint.position.lengthSq()) ? 1 : 0;
+      if (valid[i]) p[i].copy(joint.position).applyMatrix4(matrix);
     }
-    // Derive the palm from the outer knuckles. This avoids dependence on
-    // device-specific wrist orientation and the handedness of the axes.
-    back.lerpVectors(p[4],p[16],.5).sub(wrist).negate();
-    across.subVectors(p[4],p[16]);
+
+    // Use the widest reliable pair of knuckles. A hidden little finger
+    // should not remove the whole hand during a two-handed pass.
+    const first = valid[4] ? 4 : 8;
+    const last = valid[16] ? 16 : 12;
+    if (!valid[first] || !valid[last] || last-first<8) return false;
+    across.subVectors(p[first],p[last]).multiplyScalar(12/(last-first));
+    this.aim.lerpVectors(p[first],p[last],(10-first)/(last-first));
+    back.subVectors(wrist,this.aim);
+    palm.copy(valid[8] ? p[8] : this.aim).lerp(wrist,.32);
+    this.hasIndex = !!valid[7];
+    if (this.hasIndex) this.indexTip.copy(p[7]);
+    this.gap = valid[3] && valid[7] ? p[3].distanceTo(p[7]) : NaN;
+    this.extended = false;
+    if (valid[7] && valid[11]) {
+      this.fingerPad.lerpVectors(p[7],p[11],.5);
+      const reach=this.fingerPad.distanceToSquared(palm);
+      this.extended = reach>.075**2 && reach<.18**2;
+    }
     if (back.lengthSq() < 1e-5 || across.lengthSq() < 1e-5) return false;
     const length = THREE.MathUtils.clamp(back.length()/.106, .78, 1.22);
     const width = THREE.MathUtils.clamp(across.length()/.072, .78, 1.22);
@@ -83,12 +110,15 @@ export class HandRig {
     m.scale(axis.set(width,width,length)).setPosition(wrist);
     this.root.matrixWorldNeedsUpdate = true;
     inverse.copy(m).invert();
-    for (const point of p) point.applyMatrix4(inverse);
+    for (let i=0;i<p.length;i++) if (valid[i]) p[i].applyMatrix4(inverse);
     for (let i=0; i<15; i++) {
       const k = i + Math.floor(i/3);
+      // Preserve the last local bend of an occluded finger segment.
+      if (!valid[k] || !valid[k+1]) continue;
       const base = pivots[k];
       axis.subVectors(pivots[k+1],base);
       target.subVectors(p[k+1],p[k]);
+      if (target.lengthSq()<1e-8) continue;
       const scale = THREE.MathUtils.clamp(target.length()/axis.length(), .72, 1.33);
       turn.setFromUnitVectors(axis.normalize(),target.normalize());
       const bone = this.bones[i+1];

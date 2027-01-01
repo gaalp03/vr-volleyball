@@ -4,7 +4,7 @@ An English-language beach volleyball game exclusively for immersive WebXR, built
 
 ## Start a game
 
-Open the HTTPS game URL in Meta Quest Browser or another browser that supports immersive VR. Choose your court and lighting, then select **Enter VR**. Gameplay runs only inside an active immersive session. Other devices can read the instructions and [view photos](photos/) without loading the 3D scene.
+Open the HTTPS game URL in Meta Quest Browser or another browser that supports immersive VR. Keep **Hand tracking** selected, choose **Room scale** and your lighting, then select **Enter VR**. Choose **Auto** to allow controllers as well. Gameplay runs only inside an active immersive session. Other devices can read the instructions and [view photos](photos/) without loading the 3D scene.
 
 - **Local development** — Run `python3 -m http.server 8000` from the repository root. With a USB-connected development headset, use `adb reverse tcp:8000 tcp:8000` and open `http://localhost:8000` in the headset browser.
 - **Single-file hosting** — Run `python3 tools/standalone.py Beach-Cup.html` to embed the game, assets and license notices in one HTML file for HTTPS hosting. The separate photo gallery stays out of the bundle.
@@ -12,11 +12,15 @@ Open the HTTPS game URL in Meta Quest Browser or another browser that supports i
 
 Clear your play area, set your headset boundary and check the selected court before playing. Stay within your real boundary even if you miss a shot. The virtual court lines do not represent the boundary.
 
-**Room scale** uses the reported play area when available. Auto falls back to a 3.5 × 3 m half-court. Choose a smaller size in Settings if needed. **Full court** uses a 16 × 8 m court and enables stick movement in VR. Use controllers for full-court movement. Hand tracking works best on a small court.
+**Room scale** uses the reported play area when available. Auto falls back to a 3.5 × 3 m half-court. Choose a smaller size in Settings if needed. **Full court** uses a 16 × 8 m court. In **Auto**, controllers enable stick movement for extra reach. Hand tracking works best on a small court.
 
 Choose **Day**, **Sunset** or **Night** on the launcher to set the lighting for play. The cover illustration stays the same. In the headset, aim at a tile and press the trigger or pinch to enter a mode. The circular cursor shows the point of selection.
 
 ### In the headset
+
+**Recenter** puts the midpoint between your eyes over the middle of your half, facing the net. Block Lab starts closer to the tape. Stand in a safe spot, look in the direction you want to play and choose **Recenter** on the main menu. During a match, hold both pinches to pause and choose **Recenter** to resume from that spot. If the panel is behind you, hold both pinches for 1.6 seconds in total to bring it back in front of you. Play stays paused until you choose **Resume**. You can also use the headset’s system recenter. The game realigns on the next tracked frame after a WebXR reference space reset.
+
+The court aligns when you enter VR and when a mode starts. Moving around afterwards moves your player. The headset boundary only supplies dimensions for automatic court sizing. Recenter leaves your real boundary unchanged.
 
 The glass menu picks up the court’s sky color as you move. Point at a button to light its rim, then pull the trigger or pinch to select it. Choose **Settings → Comfort & Controls → Reduced effects** for steadier highlights, immediate focus changes and a more opaque menu. See the [menu gallery](photos/) for the launcher, sunset and night views.
 
@@ -87,23 +91,33 @@ In a **match**, raise both hands near the net to block an incoming attack. The b
 
 **Rally Review** is available from Pause after a completed point and from the match recap. Watch the last point or the rally with the most touches from above and from the side. Switch between 0.25×, 0.5× and 1× speed. The board keeps up to the last 24 seconds of each highlighted rally in memory. It uses ball and player positions without recording video or sound. Replays do not carry over to a saved match.
 
+## Hand tracking
+
+Enable hand tracking in the headset settings and allow the browser to access your hands. Set the controllers down and show your open hands to the headset. **Hand tracking** is the default and requires the WebXR hand-tracking feature. The game waits for tracked joints and ignores controller input, even if a controller wakes up. **Auto** accepts both sources and gives a tracked hand priority over a controller on the same side.
+
+Under **Practice → Hand Tracking**, the two hand indicators show when the headset sees your hands. Pinch once on each side, then hold a pass and an overhead set for a moment each. The four checks use the same poses as the game. They reset when you leave the screen. **How to Play** also opens this check.
+
+Aim and pinch to select a button, or step closer within your boundary and touch it with your index fingertip. A short pinch and release tosses automatically. To throw the ball yourself, hold a pinch near the waiting ball until it follows your palm. Lift, release and strike with the other hand. Holding both pinches for 0.6 seconds pauses play. Losing the holding hand or starting a two-hand pause cancels the pickup. If tracking drops for more than 0.6 seconds during play, the game pauses. Show your hands again and choose **Resume** or **Recenter**.
+
+If a fingertip disappears, the game keeps the palm active while it can still locate the wrist and enough knuckles. Open your hand again after a pinch is interrupted. When the runtime supplies joints without select events, the game measures thumb-to-index distance. Open fingers extend the contact area for shots and blocks. Hand tracking uses physical steps, so leave balls outside your safe reach.
+
 ## Controls
 
-| Action | Tracked controllers | Hand tracking |
+| Action | Controllers in Auto mode | Hand tracking |
 | --- | --- | --- |
 | Move | Step within your boundary or use a stick when enabled | Step within your boundary |
-| Toss | Pull the trigger or hold grip near the ball and release | Pinch and release with one hand |
+| Toss | Pull the trigger or hold grip near the ball and release | Pinch briefly, or hold near the ball, lift and release |
 | Strike | Swing one hand | Swing one hand |
 | Pass | Join hands at waist height | Join hands at waist height |
 | Set | Raise both hands above your head | Raise both hands above your head |
 | Block | Raise both hands above the tape near the net | Raise both hands above the tape near the net |
-| Pause | Press A or X | Hold both pinches |
-| Recenter | Press a thumbstick or select Recenter | Select Recenter in the menu |
+| Pause | Press A or X | Hold both pinches for 0.6 s |
+| Recenter | Press a thumbstick or select Recenter | Choose Recenter or hold both pinches for 1.6 s |
 | Menu | Aim and pull the trigger | Point and pinch or touch the panel |
 
 With controllers the avatar uses an open hand aligned to each grip. With WebXR hand tracking, the fingers follow the tracked joints. The wristband turns green for a pass, gold for a set and cyan for a block. Shoulder and elbow positions are estimated from the headset and tracked wrists. The footprints on your side of the court are estimated from horizontal travel. The opponent leaves prints on landing. Shallow impacts drag sand in the direction of travel. Reduced effects keeps the mark and skips flying sand.
 
-**Settings → Comfort & Controls** adjusts the landing marker, effects, toss side, vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact, a faint trail on fast shots and a small spray of sand when the opponent plants a foot. **Arcade** adds longer, brighter trails, impact flashes and point celebrations. Reduced effects also disables net vibration and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics add more crowd detail, directional shadows during daylight and two crossing floodlights at night. Contact shadows stay visible after dark.
+**Settings → Comfort & Controls** adjusts the landing marker, effects and toss side. Auto mode also exposes vibration, stick movement and speed. The default **Sport** style uses brief ball compression at contact, a faint trail on fast shots and a small spray of sand when the opponent plants a foot. **Arcade** adds longer, brighter trails, impact flashes and point celebrations. Reduced effects also disables net vibration and starts replays paused. Choose Pacific Day, Sunset or Night in Settings. High graphics add more crowd detail, directional shadows during daylight and two crossing floodlights at night. Contact shadows stay visible after dark.
 
 ## Verification
 
@@ -116,16 +130,19 @@ node tests/serves.mjs
 node tests/blocks.mjs
 node tests/athletes.mjs
 node tests/visibility.mjs
+node tests/hands.mjs
 python3 tests/smoke.py
 python3 tools/standalone.py Beach-Cup.html
 python3 tests/offline.py Beach-Cup.html
 npm install --prefix /tmp/beach-xr --ignore-scripts --no-audit --no-fund iwer@2.10.0
 python3 tests/webxr.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
+python3 tests/hands.py /tmp/beach-xr/node_modules/iwer/build/iwer.min.js
 ```
 
 - The Node checks cover spin, net clearance and predicted landings for 36 shots, the replay buffer, stick limits, frame timing, daily rollover and damaged storage. Serve tests cover 960 simulated flights, pass grading, opponent tendencies, line calls and report history. Block tests cover 168 attacks at seven net heights and three hand depths, paired contacts, net motion and arm geometry. Athlete tests compare the five face meshes and check 5,640 animation frames for crossed feet, sunken ankles and invalid bone transforms.
 - The browser checks verify the headset requirement, session failure handling, launcher lighting and bundled audio. They simulate WebXR availability for the game logic tests. They step the game clock, combining simulated input, live ball physics and scripted outcomes to check menus, scoring, endgame scenarios, chart filters, records and reloads. They also check palm placement on jump serves and spikes, repeatable serves and line decisions on fast shots. Visual checks cover both graphics presets, three lighting modes, shader compilation, character skin weights, rival changes, venue selection, ball compression, trails, reduced effects and the footprint pool. The single-file test loads the packed HTML into Chromium with networking disabled and simulated XR support.
 - The WebXR check uses an emulated Quest 3 profile. It renders stereo frames for both controllers and tracked hands and exercises controller selection, tossing, grip contact, receiving a float, blocking with both controllers, hand tracking, two-pinch pause in Block Lab, stick movement and session re-entry. This is a functional check. Test performance on physical hardware.
+- The hands-only session verifies that connected controllers are ignored. It covers a rotated start near a corner, late boundary data, physical steps, system reset and a pinch on **Recenter** during a full-court pause. It checks pinch selection, fingertip taps, the four practice gestures, interruption of a held toss, lifting the ball and striking it with the opposite hand. The Node tests also cover joint occlusion, recovery without false velocity and fingertip block contacts.
 - For reproducible scene comparisons, use URL parameters such as `?q=normal&time=day` or `?q=high&time=night`.
 
 ### Rendering measurements
@@ -167,5 +184,5 @@ This repository contains the WebXR game. Meta Store packaging, device validation
 - `src/glass.js` draws the panel and control lenses together using the court’s existing sky cubemap. The shader approximates refraction with that map. The scene behind the panel shows through alpha blending. Hover changes per-button attributes without uploading the text canvas again.
 - [Inter](assets/Inter-OFL.txt) is the local menu typeface. Barlow Condensed is bundled under the [SIL Open Font License](assets/OFL.txt). Three.js is bundled under its [MIT license](vendor/three/LICENSE).
 - `src/rig.js`, `src/identity.js` and `src/kit.js` animate a skinned opponent with a fitted team uniform. `src/floodlights.js` builds four light towers. `src/venue.js` builds the referee chair, team areas, lighthouse, pier and rock formations.
-- `src/hand.js` animates the XR hands. `src/footprints.js` places up to 40 fading footprints in one draw call.
+- `src/hand.js` animates the XR hands. `src/gestures.js` handles pinches and the practice check. `src/footprints.js` places up to 40 fading footprints in one draw call.
 - The [asset credits and build instructions](assets/CREDITS.md) cover the bundled CC0 athlete geometry and sky captures, plus the original sand maps, cover and audio assets.

@@ -40,9 +40,10 @@ def run(runtime):
             }
           };
         }""")
+        page.click('[data-input="auto"]')
         page.click("#vr-btn")
         page.wait_for_function('g.xr && g.input.hands.every(h=>h.active)', timeout=90000)
-        page.wait_for_function("g.pendingRecenter<=0")
+        page.wait_for_function("!g.pendingRecenter")
         print('Tracked controllers', page.evaluate("g.input.hands.map(h=>[h.handedness,h.laser.visible])"))
         assert page.evaluate('g.input.hands.every(h=>h.laser.visible)')
         page.wait_for_function("g.drawn.has('controllers')")
@@ -114,7 +115,7 @@ def run(runtime):
         page.evaluate("device.primaryInputMode='controller'")
         page.click('#vr-btn')
         page.wait_for_function("g.xr && g.menu.visible && g.input.hands.every(h=>h.active)")
-        page.wait_for_function("g.pendingRecenter<=0")
+        page.wait_for_function("!g.pendingRecenter")
         assert page.evaluate('''g.input.hands.every(h=>!h.handRig.tracked && h.glove.visible &&
             Math.abs(h.palm.distanceTo(h.wrist)-.073)<.001)''')
         # A fully tilted stick reaches the net but cannot carry the

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { locomotionOn } from './config.js';
 import { ArmSleeve, solveArm } from './arms.js';
 import { HandRig } from './hand.js';
+import { Pinch } from './gestures.js';
 
 const COL_NORMAL = new THREE.Color(0.25, 0.85, 1.6);
 const COL_PLATFORM = new THREE.Color(0.3, 1.6, 0.55);
@@ -23,6 +24,9 @@ class HandState {
     this.active = false;          // van érvényes póz ebben a frame-ben
     this.palm = new THREE.Vector3();
     this.palmPrev = new THREE.Vector3();
+    this.fingerPrev = new THREE.Vector3();
+    this.fingersActive = false;
+    this.pinch = new Pinch();
     this.elbow = new THREE.Vector3();
     this.elbowPrev = new THREE.Vector3();
     this.wrist = new THREE.Vector3();
@@ -53,33 +57,98 @@ export class PlayerInput {
     this.scene = scene;
     this.camera = camera;
     this.rig = rig;
+    this.handsOnly = true;
     this.hands = [new HandState(0), new HandState(1)];
     this.listeners = {};
     this.head = new THREE.Vector3(0, 1.65, 1.5);
-    this.headPrev = new THREE.Vector3();
+    this.localHead = new THREE.Vector3();
+    this.localForward = new THREE.Vector3();
     this.fwd = new THREE.Vector3(0, 0, -1);
     this.right = new THREE.Vector3(1, 0, 0);
     this.platform = { active: false, normal: new THREE.Vector3(0, 1, 0) };
     this.setPose = false;
     this.time = 0;
 
-    for (let i = 0; i < 2; i++) this.setupXRHand(i);
+    // Quest can expose two controllers and two XRHands at the same time.
+    // Allocate just two skins, independent of the order of the XR sources.
+    this.slots = Array.from({length:4}, (_,i) => this.setupSlot(i));
+    for (const h of this.hands) this.setupVisuals(h);
   }
 
   on(name, fn) { (this.listeners[name] ||= []).push(fn); }
   emit(name, ...args) { (this.listeners[name] || []).forEach((f) => f(...args)); }
 
-  setupXRHand(i) {
-    const r = this.renderer;
-    const h = this.hands[i];
-    const controller = r.xr.getController(i);
-    const grip = r.xr.getControllerGrip(i);
-    const hand = r.xr.getHand(i);
-    this.rig.add(controller, grip, hand);
+  setupSlot(i) {
+    const xr = this.renderer.xr;
+    const controller = xr.getController(i);
+    const grip = xr.getControllerGrip(i);
+    const handObj = xr.getHand(i);
+    const slot = {controller,grip,handObj,source:null};
+    this.rig.add(controller,grip,handObj);
+    controller.addEventListener('connected', e => {
+      slot.source = e.data;
+      this.bindSources();
+    });
+    controller.addEventListener('disconnected', () => {
+      slot.source = null;
+      this.bindSources();
+    });
+    for (const down of [true,false]) {
+      const select = down ? 'selectstart' : 'selectend';
+      controller.addEventListener(select, () => {
+        const h = this.hands.find(h=>h.connected && h.controller===controller);
+        if (!h) return;
+        if (h.isHand) { h.pinch.native = down; return; }
+        h.selecting = down;
+        this.emit(select,h);
+      });
+      const squeeze = down ? 'squeezestart' : 'squeezeend';
+      controller.addEventListener(squeeze, () => {
+        const h = this.hands.find(h=>h.connected && h.controller===controller);
+        if (!h || h.isHand) return;
+        h.squeezing = down;
+        this.emit(squeeze,h);
+      });
+    }
+    return slot;
+  }
+
+  bindSources() {
+    const available = this.slots.filter(({source}) => source &&
+      (source.hand || (!this.handsOnly && source.targetRayMode==='tracked-pointer')));
+    available.sort((a,b) => Number(!!b.source.hand)-Number(!!a.source.hand));
+    const selected = ['left','right'].map(side=>available.find(s=>s.source.handedness===side));
+    for (const h of this.hands) {
+      const slot = selected[h.index] ||= available.find(s=>!selected.includes(s) &&
+        (!s.source.handedness || s.source.handedness==='none'));
+      const source = slot?.source ?? null;
+      if (source===h.source && (!slot || slot.controller===h.controller)) continue;
+      this.pinchTime = 0;
+      if (h.isHand && h.selecting) this.emit('selectcancel',h);
+      h.pinch.reset();
+      h.buttonsPrev = [];
+      h.active = h.selecting = h.squeezing = h.poking = h.fingersActive = false;
+      h.glove.visible = h.sleeve.visible = h.laser.visible = false;
+      h.fresh = true;
+      h.source = source;
+      h.connected = !!source;
+      h.isHand = !!source?.hand;
+      h.handedness = source?.handedness || 'none';
+      if (slot) {
+        h.controller = slot.controller;
+        h.grip = slot.grip;
+        h.handObj = slot.handObj;
+        h.controller.add(h.laser);
+        h.laser.visible = !!this.laserEnabled && source.targetRayMode==='tracked-pointer';
+      }
+    }
+  }
+
+  setupVisuals(h) {
+    const {controller,grip,handObj} = this.slots[h.index];
     h.controller = controller;
     h.grip = grip;
-    h.handObj = hand;
-
+    h.handObj = handObj;
     h.gloveMat = new THREE.MeshStandardMaterial({ color: 0xb77b5d, vertexColors: true, roughness: .63 });
     h.sleeveMat = new THREE.MeshStandardMaterial({ color: COL_NORMAL, roughness: .67 });
     h.flash = 0;
@@ -96,39 +165,34 @@ export class PlayerInput {
     laser.visible = false;
     controller.add(laser);
     h.laser = laser;
-
-    controller.addEventListener('connected', (e) => {
-      h.source = e.data;
-      h.handedness = e.data.handedness || 'none';
-      h.connected = true;
-      h.isHand = !!e.data.hand;
-      h.selecting = h.squeezing = h.poking = false;
-      h.buttonsPrev = [];
-      h.laser.visible = !!this.laserEnabled && h.source.targetRayMode === 'tracked-pointer';
-      h.fresh = true;
-    });
-    controller.addEventListener('disconnected', () => {
-      h.connected = false;
-      h.squeezing = h.selecting = false;
-      h.source = null;
-      h.active = false;
-      h.glove.visible = h.sleeve.visible = false;
-      laser.visible = false;
-    });
-    controller.addEventListener('selectstart', () => { h.selecting = true; this.emit('selectstart', h); });
-    controller.addEventListener('selectend', () => { h.selecting = false; this.emit('selectend', h); });
-    controller.addEventListener('squeezestart', () => { h.squeezing = true; this.emit('squeezestart', h); });
-    controller.addEventListener('squeezeend', () => { h.squeezing = false; this.emit('squeezeend', h); });
   }
 
-  /** Fej pozíció/irány frissítése (világtér). */
+  // Three's user camera inherits the first view. Use the midpoint of the
+  // two tracked eyes in reference space, independent of the rig's old pose.
+  readLocalHead() {
+    const xr = this.renderer.xr;
+    const eyes = xr.isPresenting && xr.getCamera().cameras;
+    const first = eyes?.[0] || this.camera;
+    this.localHead.copy(first.position);
+    _q.copy(first.quaternion);
+    if (eyes?.[1]) {
+      this.localHead.lerp(eyes[1].position,.5);
+      _q.slerp(eyes[1].quaternion,.5);
+    }
+    const f = this.localForward.set(0,0,-1).applyQuaternion(_q);
+    f.y = 0;
+    // Keep yaw well-defined even when looking at the floor.
+    if (f.lengthSq()<1e-4) {
+      _v.set(1,0,0).applyQuaternion(_q);
+      f.set(_v.z,0,-_v.x);
+    }
+    f.normalize();
+  }
+
   updateHead() {
-    this.camera.updateMatrixWorld(true);
-    this.camera.getWorldPosition(this.head);
-    this.camera.getWorldDirection(this.fwd);
-    this.fwd.y = 0;
-    if (this.fwd.lengthSq() < 1e-6) this.fwd.set(0, 0, -1);
-    this.fwd.normalize();
+    this.readLocalHead();
+    this.head.copy(this.localHead).applyQuaternion(this.rig.quaternion).add(this.rig.position);
+    this.fwd.copy(this.localForward).applyQuaternion(this.rig.quaternion);
     this.right.set(-this.fwd.z, 0, this.fwd.x);
   }
 
@@ -141,7 +205,7 @@ export class PlayerInput {
   moveStick(dt, settings) {
     for (const hand of this.hands) {
       const axes = hand.source?.gamepad?.axes;
-      if (!hand.grip.visible || !axes || axes.length < 4) continue;
+      if (hand.isHand || !hand.grip.visible || !axes || axes.length < 4) continue;
       const x = axes[2], y = axes[3];
       const length = Math.hypot(x, y);
       if (length <= 0.2) continue;
@@ -178,17 +242,17 @@ export class PlayerInput {
       if (!h.connected) { h.glove.visible = false; h.sleeve.visible = false; continue; }
 
       let ok = false;
-      if (h.isHand && h.handObj.joints && h.handObj.joints['wrist'] && h.handObj.joints['wrist'].visible) {
-        const J = h.handObj.joints;
-        J['wrist'].getWorldPosition(h.wrist);
-        ok = h.handRig.track(J, h.wrist, h.handedness === 'right');
-        if (ok) {
-          // The metacarpal base is near the wrist. Place the palm collider
-          // between wrist and knuckles to match the open controller hand.
-          J['middle-finger-phalanx-proximal'].getWorldPosition(h.palm);
-          h.palm.lerp(h.wrist,.32);
-        }
-      } else if (!h.isHand && h.grip.visible !== false) {
+      if (h.isHand) {
+        const rig = h.handRig;
+        const extended = h.fingersActive;
+        h.fingerPrev.copy(rig.fingerPad);
+        ok = rig.track(h.handObj,h.wrist,h.palm,h.handedness==='right');
+        // Tracking can return at a different location. Never turn a pose
+        // discontinuity into a high-speed swing across the court.
+        if (ok && h.palm.distanceToSquared(h.palmPrev) > .32**2) h.fresh = true;
+        h.fingersActive = ok && rig.extended;
+        if (!extended || h.fresh) h.fingerPrev.copy(rig.fingerPad);
+      } else if (h.grip.visible !== false) {
         h.grip.getWorldPosition(h.palm);
         h.handRig.grip(h.grip, h.wrist, h.handedness === 'right');
         ok = true;
@@ -263,18 +327,30 @@ export class PlayerInput {
       h.gloveMat.emissive.copy(h.sleeveMat.color).multiplyScalar(.24*h.flash*h.flash);
     }
 
+    // Resolve both pinches before either can start a toss. A lost
+    // fingertip cancels the gesture without synthesizing a release.
+    for (const h of this.hands) {
+      if (!h.isHand) continue;
+      h.gesture = h.pinch.update(h.active ? h.handRig.gap : NaN,dt);
+      h.selecting = h.pinch.down;
+    }
+    for (const h of this.hands) {
+      if (h.isHand && h.gesture) this.emit(h.gesture,h);
+    }
+
     // A two-handed gesture leaves single pinches free for menu selection.
     const pinch = this.hands.every(h => h.isHand && h.active && h.selecting);
-    this.pinchTime = pinch ? (this.pinchTime || 0) + dt : 0;
-    if (!pinch) this.pauseLatched = false;
-    if (playing && !this.pauseLatched && this.pinchTime >= 0.6) {
-      this.pauseLatched = true;
-      this.emit('menu');
-    }
+    // A longer hold also recovers a menu that has gone behind the user.
+    // Fire once at each threshold and keep the game paused after moving.
+    const held = this.pinchTime || 0;
+    this.pinchTime = pinch ? held + dt : 0;
+    if (playing && held < .6 && this.pinchTime >= .6) this.emit('menu');
+    if (held < 1.6 && this.pinchTime >= 1.6) this.emit('recenter');
     // Menu and recenter buttons
     for (const h of this.hands) {
       const gp = h.source && h.source.gamepad;
-      if (!gp) continue;
+      // Hand gamepads use the same slots for swipes and palm gestures.
+      if (!gp || h.isHand) continue;
       const pressed = gp.buttons.map((bt) => bt.pressed);
       const was = h.buttonsPrev;
       const edge = (i) => pressed[i] && !was[i];
@@ -285,18 +361,22 @@ export class PlayerInput {
   }
 
   /** A játékos fejét a megadott pontra helyezi, a háló (−Z) felé fordítva. */
-  recenter(target, anchorLocal = null) {
-    this.camera.updateMatrixWorld(true);
-    // fej pozíció (vagy a játéktér közepe) a rig koordinátarendszerében
-    const local = anchorLocal ? anchorLocal.clone() : this.camera.position.clone();
-    const fwdLocal = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
-    const yawLocal = Math.atan2(-fwdLocal.x, -fwdLocal.z);
-    const rot = -yawLocal;
-    this.rig.rotation.set(0, rot, 0);
-    const rotated = new THREE.Vector3(local.x, 0, local.z).applyAxisAngle(UP, rot);
-    this.rig.position.set(target.x - rotated.x, this.floorOffset || 0, target.z - rotated.z);
+  recenter(target) {
+    this.readLocalHead();
+    const f = this.localForward;
+    this.rig.rotation.set(0,Math.atan2(f.x,-f.z),0);
+    const offset = _v.copy(this.localHead).applyQuaternion(this.rig.quaternion);
+    this.rig.position.set(target.x-offset.x, this.floorOffset || 0, target.z-offset.z);
     this.rig.updateMatrixWorld(true);
-    for (const h of this.hands) h.fresh = true;
+    // A coordinate change is never a volleyball swing.
+    for (const h of this.hands) {
+      h.fresh = true;
+      h.vel.set(0,0,0);
+      h.elbowVel.set(0,0,0);
+      h.palmPrev.copy(h.palm);
+      h.elbowPrev.copy(h.elbow);
+      h.fingerPrev.copy(h.handRig.fingerPad);
+    }
   }
 
   /** Ütés villanás a kézen és a csuklópánton. */

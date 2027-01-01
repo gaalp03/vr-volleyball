@@ -449,6 +449,77 @@ function drawReceives(g, history, y) {
   g.restore();
 }
 
+// The hand check reuses the menu texture. Redraw only on a status change
+// or a completed exercise, keeping the live rig at headset frame rate.
+function drawHandPractice(g,practice,offset) {
+  g.save();
+  g.translate(0,offset);
+  const states = practice ? [practice.left,practice.right] : ['Waiting','Waiting'];
+  for (const [i,status] of states.entries()) {
+    const x=64+i*458;
+    const pinched=status==='Pinching';
+    const color=pinched ? '#ffe19c' : status==='Tracked' ? mint : ice;
+    box(g,x,282,438,189,'#061b32a6',37,color+'66');
+    type(g,i ? 'Right hand' : 'Left hand',x+165,347,textFace(38,680),white,251);
+    box(g,x+166,404,17,17,color,9);
+    type(g,status,x+195,412,textFace(31),color,222);
+
+    // Mirror the palm and knuckle chains as seen by the wearer.
+    g.save();
+    g.translate(x+83,383);
+    g.scale(i ? -1 : 1,1);
+    g.lineCap='round';
+    g.lineJoin='round';
+    g.lineWidth=7;
+    g.strokeStyle=color;
+    const fingers=[
+      [[24,27],[41,9],[53,-10],pinched ? [46,-29] : [63,-23]],
+      [[21,-7],[25,-31],pinched ? [39,-42] : [26,-51],pinched ? [46,-29] : [27,-65]],
+      [[2,-13],[1,-40],[0,-60],[-1,-77]],
+      [[-17,-10],[-21,-34],[-23,-51],[-24,-65]],
+      [[-33,-3],[-40,-22],[-44,-35],[-47,-45]],
+    ];
+    g.beginPath();
+    g.moveTo(-20,55);
+    g.lineTo(-33,-3);
+    for(const finger of [...fingers].reverse()) g.lineTo(...finger[0]);
+    g.lineTo(17,55);
+    g.closePath();
+    g.fillStyle=color+'28';
+    g.fill();
+    g.stroke();
+    for(const finger of fingers) {
+      g.beginPath();
+      g.moveTo(...finger[0]);
+      for(let j=1;j<4;j++) g.lineTo(...finger[j]);
+      g.stroke();
+      for(const [x,y] of finger) {
+        g.beginPath();g.arc(x,y,5,0,Math.PI*2);g.fillStyle=color;g.fill();
+      }
+    }
+    g.restore();
+  }
+
+  if (!practice) {
+    type(g,'The menu opens automatically.',512,552,textFace(38,660),white,891,'center');
+    type(g,'Point and pinch to choose a game.',512,616,textFace(32,520),ice,888,'center');
+    g.restore();
+    return;
+  }
+  for (const [i,name] of ['Left pinch','Right pinch','Pass','Set'].entries()) {
+    const done=practice.done & (1<<i);
+    const x=64+227*i;
+    box(g,x,498,215,100,done ? '#196459bd' : '#102942a6',26,done ? mint : '#ffffff47');
+    box(g,x+24,527,35,35,done ? mint : '#06162b66',18,done ? null : '#b4cde8');
+    type(g,done ? '✓' : i+1,x+41,545,textFace(25,730),done ? navy : ice,29,'center');
+    type(g,name,x+72,547,textFace(30,610),done ? mint : white,127);
+  }
+  type(g,practice.hint,512,656,textFace(37,660),white,886,'center');
+  type(g,'To serve, pinch and hold near the ball, then lift and release.',
+    512,721,textFace(30,520),'#c3dff7',881,'center');
+  g.restore();
+}
+
 export class MenuPanel {
   constructor(sky) {
     const p = makeCanvasPlane(1024, 1280, 1.05, { depthTest: false, renderOrder: 50, gain: 1.2 });
@@ -588,6 +659,8 @@ export class MenuPanel {
     if (page.id === 'review') this.top = 668;
     if (page.chart || page.detail) this.top = 808;
     if (page.report) this.top = 876;
+    if (page.practice) this.top = 786;
+    if (page.id==='hand-start') this.top = 705;
     if (page.drillBest!==undefined) this.top = 699;
     if (page.history) this.top += 104;
     const footH = page.footer ? 74 : 34;
@@ -615,6 +688,7 @@ export class MenuPanel {
     if (page.drillBest!==undefined) drawDrillGuide(g,page,offset);
     if (page.history) drawReceives(g,page.history,this.top-116);
     if (page.report) drawReport(g,page.report,offset);
+    if (page.practice || page.id==='hand-start') drawHandPractice(g,page.practice,offset);
     this.items.forEach((it, i) => {
       const y = this.top + i * this.rowH;
       const bh = this.rowH - 16, x0 = 64, bw = W - 128;

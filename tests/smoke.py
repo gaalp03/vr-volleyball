@@ -43,10 +43,14 @@ def smoke():
         page.reload()
         page.wait_for_function("!!window.__game || document.getElementById('vr-status').textContent.includes('could not load')")
         assert page.evaluate('!!window.__game'), errors
+        assert page.locator('[data-input="hands"]').get_attribute('aria-pressed') == 'true'
         page.click('#vr-btn')
         assert 'Headset unavailable' in page.locator('#vr-status').inner_text()
         assert page.locator('#vr-btn').is_enabled()
         assert page.evaluate('!window.__game.xr && !window.__game.audio.ready')
+        page.evaluate("window.__game.showSettings(true)")
+        assert page.evaluate("window.__game.menu.items.every(i=>!i.label.match(/Stick|Vibration/))")
+        page.click('[data-input="auto"]')
         page.click('[data-time="day"]')
         assert page.evaluate('window.__game.world.timeMode==="day"')
         page.click('[data-time="sunset"]')

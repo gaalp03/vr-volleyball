@@ -204,3 +204,14 @@ export function closestOnSegment(p, a, b, out) {
   t = Math.max(0, Math.min(1, t));
   return out.copy(a).addScaledVector(_q, t);
 }
+
+// The contact pad follows the index and middle fingers. Use the same
+// interpolated segment for normal hits and front-row blocks.
+const fingerEnd = new THREE.Vector3();
+export const FINGER_R = .021;
+export function closestFinger(ball, palm, hand, alpha, out) {
+  if (!hand.isHand || !hand.fingersActive || hand.selecting) return false;
+  fingerEnd.lerpVectors(hand.fingerPrev,hand.handRig.fingerPad,alpha);
+  closestOnSegment(ball,palm,fingerEnd,out);
+  return true;
+}

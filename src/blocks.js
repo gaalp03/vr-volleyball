@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BALL_R } from './config.js';
-import { solveShot, stepBall } from './physics.js';
+import { solveShot, stepBall, closestFinger, FINGER_R } from './physics.js';
 
 const clamp = THREE.MathUtils.clamp;
 const palmRadius = .062;
@@ -24,9 +24,15 @@ export function blockReady(input, top) {
 
 // The contact patch extends from the palm to the base of the fingers.
 // Evaluate both patches separately so a real gap stays open.
-function distanceSq(p, hand) {
-  const dy = p.y-clamp(p.y,hand.y-.035,hand.y+.087);
-  return (p.x-hand.x)**2 + (p.z-hand.z)**2 + dy*dy;
+const finger = new THREE.Vector3();
+function distanceSq(p, palm, hand, alpha) {
+  // Controllers assume upright fingers. Tracked hands can point across
+  // the net or curl, so test the smaller moving finger pad separately.
+  const dy=p.y-clamp(p.y,palm.y-.035,palm.y+(hand.isHand ? .027 : .087));
+  const dist=(p.x-palm.x)**2 + (p.z-palm.z)**2 + dy*dy;
+  if (!closestFinger(p,palm,hand,alpha,finger) || p.z>finger.z+.015) return dist;
+  // Express both distances on the same scale for paired contacts.
+  return Math.min(dist,p.distanceToSquared(finger)*(radius/(BALL_R+FINGER_R))**2);
 }
 
 export function blockContact(input, ball, top, alpha) {
@@ -37,7 +43,7 @@ export function blockContact(input, ball, top, alpha) {
   a.lerpVectors(l.palmPrev,l.palm,alpha);
   b.lerpVectors(r.palmPrev,r.palm,alpha);
   if (!raised(a,b,input.head.y,top)) return null;
-  const d0 = distanceSq(p,a), d1 = distanceSq(p,b);
+  const d0 = distanceSq(p,a,l,alpha), d1 = distanceSq(p,b,r,alpha);
   if (Math.min(d0,d1) > radius*radius) return null;
   const first = d0<=d1 ? l : r;
   const other = Math.max(d0,d1) <= radius*radius ? (first===l ? r : l) : null;

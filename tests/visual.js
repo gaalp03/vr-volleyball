@@ -85,6 +85,11 @@
   menu.setHover(2,1/72,true);
   check(glass.lens.getZ(2)===0 && glass.lens.getZ(3)===1 && !glass.u.motion.value,'Reduced effects');
   check(menu.tex.version===upload,'Hover uploaded a new menu texture');
+  g.showHandPractice();
+  verifyLayout();
+  const handUpload=menu.tex.version;
+  g.updateMenu(1/72);
+  check(menu.tex.version===handUpload, 'Stable hand status must not repaint the panel');
   g.showSettings();
   verifyLayout();
   const row=menu.regions.find(r=>r.backEdge);
